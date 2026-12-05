@@ -6,7 +6,7 @@
 # slugger2333/Qwen4-35B-A3B-FP8-Abliterated.
 #
 # Quick start:
-#   WORKER_HOST=<worker-ip> ./start.sh                 # 2x Spark TP=2, official FP8, dflash2-4bit (~210 tok/s c=1)
+#   WORKER_HOST=<worker-ip> ./start.sh                 # 2x Spark TP=2, official FP8, dflash2-4bit (~235 tok/s c=1)
 #   WORKER_HOST=<worker-ip> ./start.sh --abliterated   # 2x Spark TP=2, abliterated FP8, dflash2-4bit
 #   WORKER_HOST=<worker-ip> ./start.sh --lossless      # 2x Spark TP=2, 100% untouched FP8 weights + DFlash2 (~134 tok/s)
 #   ./start.sh --single                                  # 1x Spark TP=1 (disk-offloaded Engram, 262K ctx)

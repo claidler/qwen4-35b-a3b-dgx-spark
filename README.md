@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B on DGX Spark (2× TP=2 RoCEv2)
 
-High-throughput serving recipe for [Qwen4-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8) on **2× NVIDIA DGX Spark (GB10)** over dual-rail 200GbE ConnectX-7 RoCEv2 (`TP=2`), using stock `vllm/vllm-openai:qwen4`, load-time online quantization, [RadixArk's DFlash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) drafter, and a GPU-sharded Engram table.
+High-throughput serving recipe for [Qwen4-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8) on **2× NVIDIA DGX Spark (GB10)** over dual-rail 200GbE ConnectX-7 RoCEv2 (`TP=2`), using stock `vllm/vllm-openai:qwen4`, load-time online quantization, [RadixArk's DFlash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) drafter, **RoCEnante** (`b12x` one-shot RoCE all-reduce), SM121 JIT FlashInfer NVFP4 KV cache, GB10 skinny BF16 GEMM plans, and a GPU-sharded Engram table.
 
 Serves the official **[`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8)** by default, with a one-flag `--abliterated` option for [`slugger2333/Qwen4-35B-A3B-FP8-Abliterated`](https://huggingface.co/slugger2333/Qwen4-35B-A3B-FP8-Abliterated).
 
@@ -27,8 +27,10 @@ In `Qwen4-35B-A3B-FP8`, **82% of per-step decode weight reads** (`4.63 GB / 5.64
 | Profile | Weights | c=1 No-Think | c=1 Think | c=4 Agg | KV Pool |
 |---|---|---:|---:|---:|---:|
 | **`dflash2-4bit`** *(default, `--4bit`)* | NVFP4 trunk/shared + MXFP4 experts + FP8 `lm_head` | **234.5** | **177.8** | **507.4** | **15.15M** |
-| **`dflash2-fp8exp`** (`--fp8exp`) | NVFP4 trunk/shared + native FP8 experts + FP8 `lm_head` | 171.5 | 123.8 | 377.4 | 13M+ |
-| **`dflash2-lossless`** (`--lossless`) | 100% untouched FP8 target weights (+ NVFP4 drafter head copy) | 134.1+ | 119.5+ | 281.9+ | 12M+ |
+| **`dflash2-fp8exp`** (`--fp8exp`)* | NVFP4 trunk/shared + native FP8 experts + FP8 `lm_head` | 171.5+ | 123.8+ | 377.4+ | ~14M |
+| **`dflash2-lossless`** (`--lossless`)* | 100% untouched FP8 target weights (+ NVFP4 drafter head copy) | 134.1+ | 119.5+ | 281.9+ | ~13M |
+
+*\*`dflash2-fp8exp` and `dflash2-lossless` throughput floors are from the pre-RoCEnante / FP8-KV baseline and run faster with the current NVFP4 KV + RoCEnante + skinny GEMM defaults.*
 
 ## Quick Start
 
@@ -115,5 +117,5 @@ WORKER_HOST=<worker-ip> ./stop.sh
 Apache-2.0 (`LICENSE`). See [`NOTICE.md`](NOTICE.md) for full attribution:
 
 - **Models:** [`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8) (default), [`slugger2333/Qwen4-35B-A3B-FP8-Abliterated`](https://huggingface.co/slugger2333/Qwen4-35B-A3B-FP8-Abliterated) (`--abliterated`), [`RadixArk/Qwen4-35B-A3B-Dflash2`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2)
-- **vLLM overlay patches:** [`extra2byte/qwen4-fast`](https://github.com/extra2byte/qwen4-fast), [`tonyd2wild/Qwen4-35B-A3B-DGX-Spark`](https://github.com/tonyd2wild/Qwen4-35B-A3B-DGX-Spark)
-- **Inference engine:** [vLLM](https://github.com/vllm-project/vllm)
+- **vLLM / FlashInfer overlays & collectives:** [`extra2byte/qwen4-fast`](https://github.com/extra2byte/qwen4-fast), [`tonyd2wild/Qwen4-35B-A3B-DGX-Spark`](https://github.com/tonyd2wild/Qwen4-35B-A3B-DGX-Spark), [`local-inference-lab/b12x`](https://github.com/local-inference-lab/b12x) (RoCEnante), [`myllmbox/qwen4-35B-A3B-cluster-recipe`](https://github.com/myllmbox/qwen4-35B-A3B-cluster-recipe)
+- **Inference engine & kernels:** [vLLM](https://github.com/vllm-project/vllm), [FlashInfer](https://github.com/flashinfer-ai/flashinfer)
