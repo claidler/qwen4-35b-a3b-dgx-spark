@@ -45,7 +45,7 @@
 #   MAX_SEQS=16 (TP=2) / 8 (TP=1)
 #   MAX_BATCHED=8192  KV_DTYPE=nvfp4 (or fp8 via --fp8-kv)  INDEXER_KV_DTYPE=fp8
 #   BLOCK_SIZE=1344 (nvfp4) / 2304 (fp8)  ENGRAM_MODE=gpu (TP=2) / disk (TP=1)
-#   SKINNY_GEMM=1  DFLASH_DRAFT_HEAD=auto (nvfp4 on lossless, off on 4bit/fp8exp)  WARMUP=1
+#   SKINNY_GEMM=1  DFLASH_DRAFT_HEAD=auto (nvfp4 on lossless, off on 4bit/fp8exp)  ROCE_ALLREDUCE=1  WARMUP=1
 #   CPUSET=5-9,15-19  RESTART=unless-stopped
 set -euo pipefail
 
@@ -71,6 +71,7 @@ INDEXER_KV_DTYPE="${INDEXER_KV_DTYPE:-fp8}"
 BLOCK_SIZE_OVERRIDE="${BLOCK_SIZE:-}"
 SKINNY_GEMM="${SKINNY_GEMM:-1}"
 DFLASH_DRAFT_HEAD="${DFLASH_DRAFT_HEAD:-auto}"
+ROCE_ALLREDUCE="${ROCE_ALLREDUCE:-1}"
 WARMUP="${WARMUP:-1}"
 CPUSET="${CPUSET:-5-9,15-19}"
 RESTART="${RESTART:-unless-stopped}"
@@ -396,11 +397,11 @@ else
     check_compaction "$WORKER_TARGET"
 
     # Sync verified overlays and memguard.sh to worker
-    ssh -o BatchMode=yes "$WORKER_TARGET" "mkdir -p '$WORKER_DIR/overlay' '$WORKER_LOG_DIR' '$WORKER_CACHE_DIR/triton' '$WORKER_CACHE_DIR/flashinfer' '$WORKER_CACHE_DIR/vllm'"
+    ssh -o BatchMode=yes "$WORKER_TARGET" "mkdir -p '$WORKER_DIR/overlay' '$WORKER_LOG_DIR' '$WORKER_CACHE_DIR/triton' '$WORKER_CACHE_DIR/flashinfer' '$WORKER_CACHE_DIR/vllm' '$WORKER_CACHE_DIR/b12x-roce'"
     tar -C "$DIR" -cf - overlay memguard.sh | ssh -o BatchMode=yes "$WORKER_TARGET" \
         "tar -C '$WORKER_DIR' -xf - && chmod +x '$WORKER_DIR/memguard.sh' && cd '$WORKER_DIR/overlay' && sha256sum -c SHA256SUMS >/dev/null"
 
-    mkdir -p "$CACHE_DIR/triton" "$CACHE_DIR/flashinfer" "$CACHE_DIR/vllm" "$LOG_DIR"
+    mkdir -p "$CACHE_DIR/triton" "$CACHE_DIR/flashinfer" "$CACHE_DIR/vllm" "$CACHE_DIR/b12x-roce" "$LOG_DIR"
 
     GID_PROBE='hca=$1; ifc=$2; p=/sys/class/infiniband/$hca/ports/1; best=""
 for i in $(ls "$p/gids" 2>/dev/null | sort -n); do
@@ -445,9 +446,13 @@ done; [ -n "$best" ] && echo "$best"; true'
             -v "${odir}/dflash_utils.py:${VL}/v1/worker/gpu/spec_decode/dflash/utils.py:ro"
             -v "${odir}/cake_jit.py:${FI}/experimental/cake_qsa_nvfp4/cake_jit.py:ro"
             -v "${odir}/cake_build.json:${FI}/experimental/cake_qsa_nvfp4/build.json:ro"
+            -v "${odir}/b12x_roce_all_reduce.py:${VL}/distributed/device_communicators/b12x_roce_all_reduce.py:ro"
+            -v "${odir}/cuda_communicator.py:${VL}/distributed/device_communicators/cuda_communicator.py:ro"
+            -v "${odir}/parallel_state.py:${VL}/distributed/parallel_state.py:ro"
             -v "${cdir}/triton:/root/.triton"
             -v "${cdir}/flashinfer:/root/.cache/flashinfer"
             -v "${cdir}/vllm:/root/.cache/vllm"
+            -v "${cdir}/b12x-roce:/root/.cache/b12x-roce"
             -e HF_HUB_OFFLINE=1
             -e TRANSFORMERS_OFFLINE=1
             -e VLLM_USE_RUST_FRONTEND=1
@@ -456,6 +461,8 @@ done; [ -n "$best" ] && echo "$best"; true'
             -e VLLM_MARLIN_USE_ATOMIC_ADD=1
             -e "QWEN4_SKINNY_GEMM=$SKINNY_GEMM"
             -e "QWEN4_DFLASH_DRAFT_HEAD=$DFLASH_DRAFT_HEAD"
+            -e "VLLM_ENABLE_ROCE_ALLREDUCE=$ROCE_ALLREDUCE"
+            -e B12X_ROCE_CACHE_DIR=/root/.cache/b12x-roce
             -e TORCH_NCCL_ASYNC_ERROR_HANDLING=1
             -e TORCH_NCCL_HEARTBEAT_TIMEOUT_SEC=180
             -e "NCCL_SOCKET_IFNAME=$IFACE"
@@ -515,7 +522,7 @@ done; [ -n "$best" ] && echo "$best"; true'
     WORKER_CMD=$(build_tp2_cmd 1 "$WORKER_IC" "$WORKER_GID" "$WORKER_MODEL_DIR" "$WORKER_DFLASH_DIR" "$WORKER_DIR/overlay" "$WORKER_CACHE_DIR")
 
     t0=$(date +%s)
-    echo "Launching Qwen4-35B-A3B-FP8 TP=2 (variant=$MODEL_VARIANT, served=$SERVED, profile=$PROFILE) on :$PORT (moe=$MOE_BACKEND kv=$KV_DTYPE block=$BLOCK_SIZE engram=$ENGRAM_MODE max_len=$MAX_LEN)..."
+    echo "Launching Qwen4-35B-A3B-FP8 TP=2 (variant=$MODEL_VARIANT, served=$SERVED, profile=$PROFILE) on :$PORT (moe=$MOE_BACKEND kv=$KV_DTYPE block=$BLOCK_SIZE roce_ar=$ROCE_ALLREDUCE engram=$ENGRAM_MODE max_len=$MAX_LEN)..."
     ssh -o BatchMode=yes "$WORKER_TARGET" "$WORKER_CMD >/dev/null"
     bash -c "$HEAD_CMD >/dev/null"
 fi
@@ -524,7 +531,15 @@ for i in $(seq 1 420); do
     # Periodically evict freshly read safetensors from page cache during load (every 5s)
     if (( i % 5 == 0 )); then
         evict_shards_local
-        [ "$TP2" = "1" ] && evict_shards_worker "$WORKER_TARGET" "$WORKER_MODEL_DIR" "$WORKER_DFLASH_DIR"
+        if [ "$TP2" = "1" ]; then
+            evict_shards_worker "$WORKER_TARGET" "$WORKER_MODEL_DIR" "$WORKER_DFLASH_DIR"
+            if ! ssh -o BatchMode=yes "$WORKER_TARGET" "docker ps --format '{{.Names}}' | grep -qx '$CONTAINER'" 2>/dev/null; then
+                echo "ERROR: worker container exited during boot ($WORKER_TARGET)!" >&2
+                ssh -o BatchMode=yes "$WORKER_TARGET" "docker logs --tail 60 '$CONTAINER'" >&2 || true
+                docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+                exit 1
+            fi
+        fi
     fi
     if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER"; then
         echo "ERROR: head container exited during boot!" >&2

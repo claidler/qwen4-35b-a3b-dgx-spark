@@ -6,27 +6,27 @@ Serves the official **[`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwe
 
 ## Headline Numbers (2× DGX Spark `TP=2`, 1M Context)
 
-| Metric | Default (`dflash2-4bit`, NVFP4 KV) |
+| Metric | Default (`dflash2-4bit`, NVFP4 KV + RoCEnante) |
 |---|---:|
-| **Single stream (no-think)** | **218.2 tok/s** (`20.8 ms/step`, ~4.55 tok/step, peak 229) |
-| **Single stream (thinking)** | **159.4–177.9 tok/s** (`20.6 ms/step`) |
-| **2 concurrent streams** | **309.0 tok/s** aggregate (peak 315.6) |
-| **4 concurrent streams** | **493.3 tok/s** aggregate (peak **513.2**) |
-| **43K long context** | **6,636 tok/s** cold prefill · **215.6 tok/s** decode (`21.8 ms/step`) · **0.10 s** warm TTFT |
-| **KV cache pool (NVFP4 + FP8 indexer)** | **14.50M tokens** (**13.82×** full 1,048,576 context) |
-| **UMA headroom** | **~32 GiB free** per Spark |
+| **Single stream (no-think)** | **234.5 tok/s** (`19.7 ms/step`, peak **243.3**) |
+| **Single stream (thinking)** | **177.8 tok/s** (`19.6 ms/step`, peak **202.6**) |
+| **2 concurrent streams** | **340.5 tok/s** aggregate (peak **352.2**) |
+| **4 concurrent streams** | **507.4 tok/s** aggregate (peak **520.7**) |
+| **43K long context** | **6,612 tok/s** cold prefill · **213.4 tok/s** decode (`20.8 ms/step`) · **0.10 s** warm TTFT |
+| **KV cache pool (NVFP4 + FP8 indexer)** | **15.15M tokens** (**14.45×** full 1,048,576 context) |
+| **UMA headroom** | **~30–31 GiB free** per Spark |
 
 *(Measured at `T=0` with `bench_qwen4.py`. Quality gauntlet `eval_quality.py`: Math 6/6, MMLU 4/4, coding PASS, 43K multi-turn needles PASS, tool-calling & all reasoning levels PASS, 0/8 false refusals, 0 loops.)*
 
 ## Why It's Fast
 
-In `Qwen4-35B-A3B-FP8`, **82% of per-step decode weight reads** (`4.63 GB / 5.64 GB`) are unquantized BF16 (`linear_attn`, `self_attn`, `shared_expert`, `lm_head`). Combining load-time quantization with DFlash2 (`k=7`), GB10-tuned skinny BF16 GEMM plans, SM121 JIT-compiled FlashInfer NVFP4 KV cache (`block-size 1344`, native to Qwen4), and dual-rail RoCEv2 `TP=2` delivers **~4.8× higher single-stream speed** than stock `TP=1` (`44.9 tok/s`) on the same FP8 checkpoint—with no custom Docker build required (only read-only overlay files mounted over `vllm/vllm-openai:qwen4`).
+In `Qwen4-35B-A3B-FP8`, **82% of per-step decode weight reads** (`4.63 GB / 5.64 GB`) are unquantized BF16 (`linear_attn`, `self_attn`, `shared_expert`, `lm_head`). Combining load-time quantization with DFlash2 (`k=7`), GB10-tuned skinny BF16 GEMM plans, SM121 JIT-compiled FlashInfer NVFP4 KV cache (`block-size 1344`, native to Qwen4), and dual-rail RoCEv2 `TP=2` with **RoCEnante** (`b12x` one-shot RoCE all-reduce ≤ 2 MB) delivers **~5.2× higher single-stream speed** than stock `TP=1` (`44.9 tok/s`) on the same FP8 checkpoint—with no custom Docker build required (only read-only overlay files mounted over `vllm/vllm-openai:qwen4`).
 
 ### Profiles
 
 | Profile | Weights | c=1 No-Think | c=1 Think | c=4 Agg | KV Pool |
 |---|---|---:|---:|---:|---:|
-| **`dflash2-4bit`** *(default, `--4bit`)* | NVFP4 trunk/shared + MXFP4 experts + FP8 `lm_head` | **218.2** | **159–178** | **493.3** | **14.5M** |
+| **`dflash2-4bit`** *(default, `--4bit`)* | NVFP4 trunk/shared + MXFP4 experts + FP8 `lm_head` | **234.5** | **177.8** | **507.4** | **15.15M** |
 | **`dflash2-fp8exp`** (`--fp8exp`) | NVFP4 trunk/shared + native FP8 experts + FP8 `lm_head` | 171.5 | 123.8 | 377.4 | 13M+ |
 | **`dflash2-lossless`** (`--lossless`) | 100% untouched FP8 target weights (+ NVFP4 drafter head copy) | 134.1+ | 119.5+ | 281.9+ | 12M+ |
 
@@ -100,6 +100,7 @@ WORKER_HOST=<worker-ip> ./stop.sh
 | `--nvfp4-kv` / `--fp8-kv` | `--nvfp4-kv` | SM121 JIT FlashInfer NVFP4 KV (`BLOCK_SIZE=1344`, default) or FP8 KV fallback (`BLOCK_SIZE=2304`) |
 | `--single` | off | Run 1× Spark `TP=1` |
 | `SKINNY_GEMM` / `DFLASH_DRAFT_HEAD` | `1` / `auto` | GB10 skinny BF16 GEMM plans; drafter-only NVFP4 `lm_head` copy (`nvfp4` on `--lossless`, untouched target BF16) |
+| `ROCE_ALLREDUCE` | `1` | Enable RoCEnante (`b12x` one-shot RoCE all-reduce ≤ 2 MB on TP=2; set `0` for NCCL only) |
 | `INDEXER_KV_DTYPE` / `WARMUP` | `fp8` / `1` | QSA sparse-attention indexer KV dtype; post-boot warm-up check (`0` to skip) |
 | `WORKER_HOST` / `WORKER_USER` | *(unset)* | Worker Spark SSH host and optional username |
 | `HEAD_IC` / `WORKER_IC` | *(auto)* | ConnectX-7 RoCEv2 IPv4 addresses (auto-detected from `IFACE=enp1s0f0np0`) |

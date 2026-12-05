@@ -10,16 +10,18 @@ This repository is licensed under the Apache License 2.0 (`LICENSE`).
 - `overlay/model.py` (`vllm/models/qwen4_exp/nvidia/model.py`): **modified**. Adds `EagleModelMixin` / `SupportsEagle3` DFlash2 auxiliary hidden-state taps at `Qwen4ExpDecoderLayer`'s attention input, and passes `quant_config` through to `ParallelLMHead` so load-time `quantization_config.targets` can quantize `lm_head`.
 - `overlay/low_latency_gemm.py` (`vllm/models/qwen4_exp/nvidia/low_latency_gemm.py`): **modified**. Adds GB10 (SM121) tuned BF16 skinny GEMM plans for Qwen4-35B-A3B (`K=2048` and HC `256×8192`), interpolates intermediate row counts `M=1..16`, and covers FP8/ModelOpt-excluded BF16 `ParallelLMHead` (toggleable via `QWEN4_SKINNY_GEMM=0`).
 - `overlay/dflash_utils.py` (`vllm/v1/worker/gpu/spec_decode/dflash/utils.py`): **modified**. Optionally creates an online-quantized (`nvfp4`/`fp8`) drafter-only copy of an unquantized BF16 `target_lm_head` via `QWEN4_DFLASH_DRAFT_HEAD` (used in `dflash2-lossless` so target verification stays untouched BF16).
+- `overlay/b12x_roce_all_reduce.py`, `overlay/cuda_communicator.py`, `overlay/parallel_state.py` (`vllm/distributed/`): **modified**. Wires RoCEnante (`flashinfer.experimental.b12x.comm.roce`, Apache-2.0) one-shot RoCE all-reduce for cross-node TP=2 collectives ≤ 2 MB (`VLLM_ENABLE_ROCE_ALLREDUCE=1`), falling back to NCCL above 2 MB.
 
 ## FlashInfer
 
-- `overlay/cake_jit.py` & `overlay/cake_build.json` (`flashinfer/experimental/cake_qsa_nvfp4/`): **modified** (Apache-2.0, FlashInfer contributors). Maps compute capability `(12, 1)` (GB10) to the SM120 `mma.sync` Cake QSA NVFP4 KV kernel and redirects the prebuilt `sm_120a` AOT paths so FlashInfer JIT-compiles them for `sm_121a` when `--nvfp4-kv` is passed.
+- `overlay/cake_jit.py` & `overlay/cake_build.json` (`flashinfer/experimental/cake_qsa_nvfp4/`): **modified** (Apache-2.0, FlashInfer contributors). Maps compute capability `(12, 1)` (GB10) to the SM120 `mma.sync` Cake QSA NVFP4 KV kernel and redirects the prebuilt `sm_120a` AOT paths so FlashInfer JIT-compiles them for `sm_121a`.
 
 ## Community Patches
 
 - `patches/qwen4-dflash2-taps.patch` and `patches/qwen4-lm-head-quant.patch`: taken from [`extra2byte/qwen4-fast`](https://github.com/extra2byte/qwen4-fast) (Apache-2.0).
 - The DFlash2 tap placement and speculative-method whitelist follow the community diff `patches/qwen4_dflash2_taps.diff` from [`tonyd2wild/Qwen4-35B-A3B-DGX-Spark`](https://github.com/tonyd2wild/Qwen4-35B-A3B-DGX-Spark) (Apache-2.0).
-- Spark host tuning (`vm.compaction_proactiveness=0`), rootless `dd iflag=nocache` shard eviction, SM121 Cake QSA NVFP4 JIT wiring, GB10 Qwen4-35B skinny BF16 GEMM configs, and drafter-only `lm_head` quantization ideas informed by [`myllmbox/qwen4-35B-A3B-recipe`](https://github.com/myllmbox/qwen4-35B-A3B-recipe).
+- RoCEnante one-shot RoCE all-reduce runtime from [`local-inference-lab/b12x`](https://github.com/local-inference-lab/b12x) (Apache-2.0, bundled in `vllm/vllm-openai:qwen4` via FlashInfer) and vLLM adapter by `eugr`.
+- Spark host tuning (`vm.compaction_proactiveness=0`), rootless `dd iflag=nocache` shard eviction, SM121 Cake QSA NVFP4 JIT wiring, GB10 Qwen4-35B skinny BF16 GEMM configs, drafter-only `lm_head` quantization, and prepared-plan RoCEnante integration informed by [`myllmbox/qwen4-35B-A3B-recipe`](https://github.com/myllmbox/qwen4-35B-A3B-recipe) and [`myllmbox/qwen4-35B-A3B-cluster-recipe`](https://github.com/myllmbox/qwen4-35B-A3B-cluster-recipe).
 
 ## Models (not redistributed)
 
