@@ -18,12 +18,14 @@
 #   --4bit                   Shorthand for --profile dflash2-4bit
 #   --fp8exp                 Shorthand for --profile dflash2-fp8exp
 #   --lossless               Shorthand for --profile dflash2-lossless
+#   --nvfp4-kv               Default: SM121 JIT-compiled FlashInfer NVFP4 KV cache (KV_DTYPE=nvfp4, BLOCK_SIZE=1344)
+#   --fp8-kv                 Fallback: FP8 KV cache (KV_DTYPE=fp8, BLOCK_SIZE=2304)
 #   --single                 Force single-Spark TP=1 mode even if WORKER_HOST is set
 #
 # Profiles:
 #   dflash2-4bit     (default) NVFP4 trunk & shared_expert + MXFP4 Marlin routed experts + FP8 lm_head + DFlash2 (k=7)
 #   dflash2-fp8exp   NVFP4 trunk & shared_expert + native FP8 experts (Humming) + FP8 lm_head + DFlash2 (k=7)
-#   dflash2-lossless 100% untouched FP8 target weights (Humming) + DFlash2 (k=7)
+#   dflash2-lossless 100% untouched FP8 target weights (Humming) + DFlash2 (k=7, NVFP4 drafter head copy)
 #
 # Environment overrides:
 #   WORKER_HOST=             SSH host/IP of 2nd DGX Spark (enables TP=2 mode)
@@ -41,7 +43,9 @@
 #   GPU_UTIL=0.65 (TP=2) / 0.62 (TP=1)
 #   MAX_LEN=1048576 (TP=2) / 262144 (TP=1)
 #   MAX_SEQS=16 (TP=2) / 8 (TP=1)
-#   MAX_BATCHED=8192  KV_DTYPE=fp8  BLOCK_SIZE=2304  ENGRAM_MODE=gpu (TP=2) / disk (TP=1)
+#   MAX_BATCHED=8192  KV_DTYPE=nvfp4 (or fp8 via --fp8-kv)  INDEXER_KV_DTYPE=fp8
+#   BLOCK_SIZE=1344 (nvfp4) / 2304 (fp8)  ENGRAM_MODE=gpu (TP=2) / disk (TP=1)
+#   SKINNY_GEMM=1  DFLASH_DRAFT_HEAD=auto (nvfp4 on lossless, off on 4bit/fp8exp)  WARMUP=1
 #   CPUSET=5-9,15-19  RESTART=unless-stopped
 set -euo pipefail
 
@@ -62,8 +66,12 @@ CONTAINER="${CONTAINER:-qwen4-vllm}"
 CACHE_REL="${CACHE_REL:-.cache/qwen4-vllm}"
 CACHE_DIR="${CACHE_DIR:-$HOME/$CACHE_REL}"
 MAX_BATCHED="${MAX_BATCHED:-8192}"
-KV_DTYPE="${KV_DTYPE:-fp8}"
-BLOCK_SIZE="${BLOCK_SIZE:-2304}"
+KV_DTYPE="${KV_DTYPE:-nvfp4}"
+INDEXER_KV_DTYPE="${INDEXER_KV_DTYPE:-fp8}"
+BLOCK_SIZE_OVERRIDE="${BLOCK_SIZE:-}"
+SKINNY_GEMM="${SKINNY_GEMM:-1}"
+DFLASH_DRAFT_HEAD="${DFLASH_DRAFT_HEAD:-auto}"
+WARMUP="${WARMUP:-1}"
 CPUSET="${CPUSET:-5-9,15-19}"
 RESTART="${RESTART:-unless-stopped}"
 LOG_DIR="${LOG_DIR:-$DIR/logs}"
@@ -105,6 +113,12 @@ while [ $# -gt 0 ]; do
         --lossless)
             PROFILE="dflash2-lossless"
             ;;
+        --nvfp4-kv)
+            KV_DTYPE="nvfp4"
+            ;;
+        --fp8-kv)
+            KV_DTYPE="fp8"
+            ;;
         --single)
             FORCE_SINGLE=1
             ;;
@@ -137,6 +151,14 @@ else
     ENGRAM_MODE="${ENGRAM_MODE:-disk}"
 fi
 
+if [ -n "$BLOCK_SIZE_OVERRIDE" ]; then
+    BLOCK_SIZE="$BLOCK_SIZE_OVERRIDE"
+elif [ "$KV_DTYPE" = "nvfp4" ]; then
+    BLOCK_SIZE=1344
+else
+    BLOCK_SIZE=2304
+fi
+
 MODEL_DIR="${MODEL_DIR_OVERRIDE:-$HOME/models/$MODEL_SUBDIR}"
 DFLASH_DIR="${DFLASH_DIR_OVERRIDE:-$HOME/models/$DFLASH_SUBDIR}"
 
@@ -145,20 +167,24 @@ case "$PROFILE" in
     dflash2-4bit)
         MOE_BACKEND="${MOE_BACKEND_OVERRIDE:-auto}"
         QUANT_CONFIG='{"targets":{"re:.*\\.linear_attn\\.(in_proj_qkvz|in_proj_qkv|in_proj_z|out_proj)$":"nvfp4_weight_only","re:.*\\.self_attn\\.(qkv_proj|q_proj|k_proj|v_proj|o_proj)$":"nvfp4_weight_only","re:.*\\.self_attn\\.indexer\\.index_qk_proj$":"nvfp4_weight_only","re:.*\\.mlp\\.shared_expert\\.(gate_up_proj|down_proj)$":"nvfp4_weight_only","re:.*\\.mlp\\.experts.*":{"weight":"mxfp4","activation":null},"re:.*lm_head$":"fp8_per_channel"}}'
+        [ "$DFLASH_DRAFT_HEAD" = "auto" ] && DFLASH_DRAFT_HEAD=""
         ;;
     dflash2-fp8exp)
         MOE_BACKEND="${MOE_BACKEND_OVERRIDE:-humming}"
         QUANT_CONFIG='{"targets":{"re:.*\\.linear_attn\\.(in_proj_qkvz|in_proj_qkv|in_proj_z|out_proj)$":"nvfp4_weight_only","re:.*\\.self_attn\\.(qkv_proj|q_proj|k_proj|v_proj|o_proj)$":"nvfp4_weight_only","re:.*\\.self_attn\\.indexer\\.index_qk_proj$":"nvfp4_weight_only","re:.*\\.mlp\\.shared_expert\\.(gate_up_proj|down_proj)$":"nvfp4_weight_only","re:.*lm_head$":"fp8_per_channel"}}'
+        [ "$DFLASH_DRAFT_HEAD" = "auto" ] && DFLASH_DRAFT_HEAD=""
         ;;
     dflash2-lossless)
         MOE_BACKEND="${MOE_BACKEND_OVERRIDE:-humming}"
         QUANT_CONFIG=""
+        [ "$DFLASH_DRAFT_HEAD" = "auto" ] && DFLASH_DRAFT_HEAD="nvfp4"
         ;;
     *)
         echo "ERROR: unknown PROFILE='$PROFILE' (use dflash2-4bit | dflash2-fp8exp | dflash2-lossless)" >&2
         exit 1
         ;;
 esac
+[ "$DFLASH_DRAFT_HEAD" = "off" ] && DFLASH_DRAFT_HEAD=""
 
 # Verify local overlays and model directories before stopping anything
 (cd "$OVERLAY_DIR" && sha256sum -c SHA256SUMS >/dev/null) || {
@@ -178,13 +204,49 @@ if [ ! -f "$DFLASH_DIR/model.safetensors" ]; then
     echo "ERROR: DFlash2 drafter missing in $DFLASH_DIR (run ./download.sh first)" >&2
     exit 1
 fi
+if [ -n "$(find "$MODEL_DIR/.cache" "$DFLASH_DIR/.cache" -name '*.incomplete' -print -quit 2>/dev/null)" ]; then
+    echo "ERROR: incomplete Hugging Face download shards detected in $MODEL_DIR or $DFLASH_DIR — rerun ./download.sh" >&2
+    exit 1
+fi
 
-VL="/usr/local/lib/python3.14/dist-packages/vllm"
+SP="/usr/local/lib/python3.14/dist-packages"
+VL="$SP/vllm"
+FI="$SP/flashinfer"
+
+# Check Linux proactive page compaction (causes 4-5s stalls on GB10 UMA if != 0)
+check_compaction() {
+    local worker_target="${1:-}" cp_head cp_worker
+    cp_head=$(cat /proc/sys/vm/compaction_proactiveness 2>/dev/null || echo "?")
+    if [ "$cp_head" != "0" ]; then
+        echo "⚠ head: vm.compaction_proactiveness=$cp_head (want 0; prevents periodic 4-5s UMA stalls) — run ./tune-host.sh"
+    fi
+    if [ -n "$worker_target" ]; then
+        cp_worker=$(ssh -o BatchMode=yes "$worker_target" "cat /proc/sys/vm/compaction_proactiveness 2>/dev/null || echo '?'")
+        if [ "$cp_worker" != "0" ]; then
+            echo "⚠ worker: vm.compaction_proactiveness=$cp_worker (want 0) — run WORKER_HOST=$WORKER_HOST ./tune-host.sh"
+        fi
+    fi
+}
+
+# Rootless shard page-cache eviction (POSIX_FADV_DONTNEED via dd — no sudo needed).
+# Keeps safetensors out of Linux page cache so GB10's GPU driver has MemFree for KV allocation.
+evict_shards_local() {
+    find "$(readlink -f "$MODEL_DIR")" "$(readlink -f "$DFLASH_DIR")" \
+        -type f -name '*.safetensors' -exec dd if={} iflag=nocache count=0 status=none \; 2>/dev/null || true
+}
+
+evict_shards_worker() {
+    local target="$1" mdir="$2" ddir="$3"
+    ssh -o BatchMode=yes "$target" \
+        "find \"\$(readlink -f '$mdir')\" \"\$(readlink -f '$ddir')\" -type f -name '*.safetensors' -exec dd if={} iflag=nocache count=0 status=none \\; 2>/dev/null || true" \
+        2>/dev/null || true
+}
 
 # Helper: wait for UMA memory reclaim (>= 95 GiB available)
 reclaim_uma() {
     local worker_target="${1:-}"
     local i hm wm
+    evict_shards_local
     for i in $(seq 1 15); do
         sync; echo 3 | sudo -n tee /proc/sys/vm/drop_caches >/dev/null 2>&1 || true
         hm=$(free -g | awk '/^Mem:/{print $7}')
@@ -206,11 +268,19 @@ reclaim_uma() {
     echo "· Proceeding with available UMA memory: head=${hm:-?}GiB${worker_target:+ worker=${wm:-?}GiB}"
 }
 
+WORKER_TARGET=""
+WORKER_MODEL_DIR=""
+WORKER_DFLASH_DIR=""
+
 if [ "$TP2" = "0" ]; then
     # ==================== 1x DGX Spark (TP=1) ====================
     mkdir -p "$CACHE_DIR/triton" "$CACHE_DIR/flashinfer" "$CACHE_DIR/vllm" "$LOG_DIR"
+    check_compaction ""
     pkill -f "[m]emguard.sh" 2>/dev/null || true
-    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    if docker ps -aq --filter "name=^${CONTAINER}$" | grep -q .; then
+        docker stop -t 30 "$CONTAINER" >/dev/null 2>&1 || true
+        docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    fi
 
     reclaim_uma ""
 
@@ -225,6 +295,10 @@ if [ "$TP2" = "0" ]; then
         -v "${DFLASH_DIR}:/models/dflash2:ro"
         -v "${OVERLAY_DIR}/config.py:${VL}/model_executor/models/config.py:ro"
         -v "${OVERLAY_DIR}/model.py:${VL}/models/qwen4_exp/nvidia/model.py:ro"
+        -v "${OVERLAY_DIR}/low_latency_gemm.py:${VL}/models/qwen4_exp/nvidia/low_latency_gemm.py:ro"
+        -v "${OVERLAY_DIR}/dflash_utils.py:${VL}/v1/worker/gpu/spec_decode/dflash/utils.py:ro"
+        -v "${OVERLAY_DIR}/cake_jit.py:${FI}/experimental/cake_qsa_nvfp4/cake_jit.py:ro"
+        -v "${OVERLAY_DIR}/cake_build.json:${FI}/experimental/cake_qsa_nvfp4/build.json:ro"
         -v "${CACHE_DIR}/triton:/root/.triton"
         -v "${CACHE_DIR}/flashinfer:/root/.cache/flashinfer"
         -v "${CACHE_DIR}/vllm:/root/.cache/vllm"
@@ -234,12 +308,15 @@ if [ "$TP2" = "0" ]; then
         -e TORCH_CUDA_ARCH_LIST=12.1a
         -e FLASHINFER_CUDA_ARCH_LIST=12.1a
         -e VLLM_MARLIN_USE_ATOMIC_ADD=1
+        -e "QWEN4_SKINNY_GEMM=$SKINNY_GEMM"
+        -e "QWEN4_DFLASH_DRAFT_HEAD=$DFLASH_DRAFT_HEAD"
         "$IMAGE" /models/qwen4
         --served-model-name "$SERVED"
         --host "$HOST_IP" --port "$PORT"
         --tensor-parallel-size 1
         --trust-remote-code
         --enable-prefix-caching
+        --enable-prompt-tokens-details
         --max-model-len "$MAX_LEN"
         --max-num-batched-tokens "$MAX_BATCHED"
         --gpu-memory-utilization "$GPU_UTIL"
@@ -253,6 +330,7 @@ if [ "$TP2" = "0" ]; then
         --tool-call-parser qwen4
         --reasoning-parser qwen4
         --speculative-config "$SPEC_JSON")
+    [ -n "$INDEXER_KV_DTYPE" ] && CMD+=(--attention-config.indexer_kv_dtype "$INDEXER_KV_DTYPE")
     [ "$MOE_BACKEND" != "auto" ] && CMD+=(--moe-backend "$MOE_BACKEND")
     [ -n "$QUANT_CONFIG" ] && CMD+=(--quantization-config "$QUANT_CONFIG")
     case "$ENGRAM_MODE" in
@@ -263,7 +341,7 @@ if [ "$TP2" = "0" ]; then
     esac
 
     t0=$(date +%s)
-    echo "Launching Qwen4-35B-A3B-FP8 TP=1 (variant=$MODEL_VARIANT, served=$SERVED, profile=$PROFILE) on :$PORT (moe=$MOE_BACKEND kv=$KV_DTYPE engram=$ENGRAM_MODE max_len=$MAX_LEN)..."
+    echo "Launching Qwen4-35B-A3B-FP8 TP=1 (variant=$MODEL_VARIANT, served=$SERVED, profile=$PROFILE) on :$PORT (moe=$MOE_BACKEND kv=$KV_DTYPE block=$BLOCK_SIZE engram=$ENGRAM_MODE max_len=$MAX_LEN)..."
     "${CMD[@]}" >/dev/null
 else
     # ==================== 2x DGX Spark (TP=2 RoCEv2) ====================
@@ -310,6 +388,12 @@ else
         echo "Run: WORKER_HOST=$WORKER_HOST ./download.sh --draft-only" >&2
         exit 1
     }
+    ssh -o BatchMode=yes "$WORKER_TARGET" "[ -z \"\$(find '$WORKER_MODEL_DIR/.cache' '$WORKER_DFLASH_DIR/.cache' -name '*.incomplete' -print -quit 2>/dev/null)\" ]" || {
+        echo "ERROR: incomplete Hugging Face download shards detected on worker ($WORKER_TARGET) — rerun download.sh" >&2
+        exit 1
+    }
+
+    check_compaction "$WORKER_TARGET"
 
     # Sync verified overlays and memguard.sh to worker
     ssh -o BatchMode=yes "$WORKER_TARGET" "mkdir -p '$WORKER_DIR/overlay' '$WORKER_LOG_DIR' '$WORKER_CACHE_DIR/triton' '$WORKER_CACHE_DIR/flashinfer' '$WORKER_CACHE_DIR/vllm'"
@@ -325,11 +409,15 @@ for i in $(ls "$p/gids" 2>/dev/null | sort -n); do
     [ "$n" = "$ifc" ] && { echo "$i"; exit 0; }; [ -z "$best" ] && best=$i;; esac;; esac
 done; [ -n "$best" ] && echo "$best"; true'
 
-    # Stop previous Qwen4 containers & memguards
+    # Stop previous Qwen4 containers & memguards gracefully so UMA GPU pages release cleanly
     pkill -f "[m]emguard.sh" 2>/dev/null || true
-    docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-    ssh -o BatchMode=yes "$WORKER_TARGET" "pkill -f '[m]emguard.sh' 2>/dev/null || true; docker rm -f '$CONTAINER' >/dev/null 2>&1 || true"
+    if docker ps -aq --filter "name=^${CONTAINER}$" | grep -q .; then
+        docker stop -t 30 "$CONTAINER" >/dev/null 2>&1 || true
+        docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+    fi
+    ssh -o BatchMode=yes "$WORKER_TARGET" "pkill -f '[m]emguard.sh' 2>/dev/null || true; if docker ps -aq --filter 'name=^${CONTAINER}$' | grep -q .; then docker stop -t 30 '$CONTAINER' >/dev/null 2>&1 || true; docker rm -f '$CONTAINER' >/dev/null 2>&1 || true; fi"
 
+    evict_shards_worker "$WORKER_TARGET" "$WORKER_MODEL_DIR" "$WORKER_DFLASH_DIR"
     reclaim_uma "$WORKER_TARGET"
 
     PRIMARY_HCA="${HCA%%,*}"
@@ -353,6 +441,10 @@ done; [ -n "$best" ] && echo "$best"; true'
             -v "${ddir}:/models/dflash2:ro"
             -v "${odir}/config.py:${VL}/model_executor/models/config.py:ro"
             -v "${odir}/model.py:${VL}/models/qwen4_exp/nvidia/model.py:ro"
+            -v "${odir}/low_latency_gemm.py:${VL}/models/qwen4_exp/nvidia/low_latency_gemm.py:ro"
+            -v "${odir}/dflash_utils.py:${VL}/v1/worker/gpu/spec_decode/dflash/utils.py:ro"
+            -v "${odir}/cake_jit.py:${FI}/experimental/cake_qsa_nvfp4/cake_jit.py:ro"
+            -v "${odir}/cake_build.json:${FI}/experimental/cake_qsa_nvfp4/build.json:ro"
             -v "${cdir}/triton:/root/.triton"
             -v "${cdir}/flashinfer:/root/.cache/flashinfer"
             -v "${cdir}/vllm:/root/.cache/vllm"
@@ -362,6 +454,8 @@ done; [ -n "$best" ] && echo "$best"; true'
             -e TORCH_CUDA_ARCH_LIST=12.1a
             -e FLASHINFER_CUDA_ARCH_LIST=12.1a
             -e VLLM_MARLIN_USE_ATOMIC_ADD=1
+            -e "QWEN4_SKINNY_GEMM=$SKINNY_GEMM"
+            -e "QWEN4_DFLASH_DRAFT_HEAD=$DFLASH_DRAFT_HEAD"
             -e TORCH_NCCL_ASYNC_ERROR_HANDLING=1
             -e TORCH_NCCL_HEARTBEAT_TIMEOUT_SEC=180
             -e "NCCL_SOCKET_IFNAME=$IFACE"
@@ -390,6 +484,7 @@ done; [ -n "$best" ] && echo "$best"; true'
             --mm-encoder-tp-mode data
             --trust-remote-code
             --enable-prefix-caching
+            --enable-prompt-tokens-details
             --max-model-len "$MAX_LEN"
             --max-num-batched-tokens "$MAX_BATCHED"
             --gpu-memory-utilization "$GPU_UTIL"
@@ -403,6 +498,7 @@ done; [ -n "$best" ] && echo "$best"; true'
             --tool-call-parser qwen4
             --reasoning-parser qwen4
             --speculative-config "$SPEC_JSON")
+        [ -n "$INDEXER_KV_DTYPE" ] && a+=(--attention-config.indexer_kv_dtype "$INDEXER_KV_DTYPE")
         [ "$rank" != "0" ] && a+=(--headless)
         [ "$MOE_BACKEND" != "auto" ] && a+=(--moe-backend "$MOE_BACKEND")
         [ -n "$QUANT_CONFIG" ] && a+=(--quantization-config "$QUANT_CONFIG")
@@ -419,12 +515,17 @@ done; [ -n "$best" ] && echo "$best"; true'
     WORKER_CMD=$(build_tp2_cmd 1 "$WORKER_IC" "$WORKER_GID" "$WORKER_MODEL_DIR" "$WORKER_DFLASH_DIR" "$WORKER_DIR/overlay" "$WORKER_CACHE_DIR")
 
     t0=$(date +%s)
-    echo "Launching Qwen4-35B-A3B-FP8 TP=2 (variant=$MODEL_VARIANT, served=$SERVED, profile=$PROFILE) on :$PORT (moe=$MOE_BACKEND kv=$KV_DTYPE engram=$ENGRAM_MODE max_len=$MAX_LEN)..."
+    echo "Launching Qwen4-35B-A3B-FP8 TP=2 (variant=$MODEL_VARIANT, served=$SERVED, profile=$PROFILE) on :$PORT (moe=$MOE_BACKEND kv=$KV_DTYPE block=$BLOCK_SIZE engram=$ENGRAM_MODE max_len=$MAX_LEN)..."
     ssh -o BatchMode=yes "$WORKER_TARGET" "$WORKER_CMD >/dev/null"
     bash -c "$HEAD_CMD >/dev/null"
 fi
 
 for i in $(seq 1 420); do
+    # Periodically evict freshly read safetensors from page cache during load (every 5s)
+    if (( i % 5 == 0 )); then
+        evict_shards_local
+        [ "$TP2" = "1" ] && evict_shards_worker "$WORKER_TARGET" "$WORKER_MODEL_DIR" "$WORKER_DFLASH_DIR"
+    fi
     if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER"; then
         echo "ERROR: head container exited during boot!" >&2
         docker logs --tail 60 "$CONTAINER" >&2 || true
@@ -433,6 +534,29 @@ for i in $(seq 1 420); do
     if curl -sf --max-time 2 "http://127.0.0.1:${PORT}/v1/models" >/dev/null 2>&1; then
         echo "✓ Qwen4 ready in $(( $(date +%s) - t0 ))s at http://127.0.0.1:${PORT}/v1 (model: $SERVED, variant: $MODEL_VARIANT, profile: $PROFILE)"
         docker logs "$CONTAINER" 2>&1 | grep -E "Model loading took|GPU KV cache size|init engine" | tail -n 5 || true
+        if [ "$WARMUP" = "1" ]; then
+            python3 - "$PORT" "$SERVED" <<'WARMUP_PY' || echo "· warm-up skipped"
+import json, sys, time, urllib.request
+port, model = sys.argv[1], sys.argv[2]
+body = {
+    "model": model,
+    "max_tokens": 256,
+    "temperature": 0.0,
+    "reasoning_effort": "low",
+    "messages": [{"role": "user", "content": "What is 17 * 24? Reply with just the number."}],
+}
+t0 = time.time()
+req = urllib.request.Request(
+    f"http://127.0.0.1:{port}/v1/chat/completions",
+    data=json.dumps(body).encode(),
+    headers={"Content-Type": "application/json"},
+)
+msg = json.load(urllib.request.urlopen(req, timeout=120))["choices"][0]["message"]
+ans = " ".join((msg.get("content") or "").split())
+ok = "408" in ans
+print(f"{'✓' if ok else '⚠'} warm-up: {time.time() - t0:.1f}s · {ans[:80]}")
+WARMUP_PY
+        fi
         exit 0
     fi
     sleep 1

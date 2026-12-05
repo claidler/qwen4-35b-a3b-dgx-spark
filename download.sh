@@ -70,6 +70,14 @@ download_local() {
         mkdir -p "$MODEL_DIR"
         echo "==> Downloading target model ($MODEL_REPO -> $MODEL_DIR)..."
         $hf_bin "$MODEL_REPO" --local-dir "$MODEL_DIR"
+        if [ -n "$(find "$MODEL_DIR/.cache" -name '*.incomplete' -print -quit 2>/dev/null)" ]; then
+            echo "WARNING: incomplete shards remain in $MODEL_DIR/.cache — rerun ./download.sh to resume" >&2
+            exit 1
+        fi
+    fi
+    if [ -n "$(find "$DFLASH_DIR/.cache" -name '*.incomplete' -print -quit 2>/dev/null)" ]; then
+        echo "WARNING: incomplete shards remain in $DFLASH_DIR/.cache — rerun ./download.sh to resume" >&2
+        exit 1
     fi
 }
 
