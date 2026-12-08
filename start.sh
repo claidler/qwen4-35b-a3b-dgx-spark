@@ -23,9 +23,9 @@
 #   --single                 Force single-Spark TP=1 mode even if WORKER_HOST is set
 #
 # Profiles:
-#   dflash2-4bit     (default) NVFP4 trunk & shared_expert + MXFP4 Marlin routed experts + FP8 lm_head + DFlash2 (k=7)
-#   dflash2-fp8exp   NVFP4 trunk & shared_expert + native FP8 experts (Humming) + FP8 lm_head + DFlash2 (k=7)
-#   dflash2-lossless 100% untouched FP8 target weights (Humming) + DFlash2 (k=7, NVFP4 drafter head copy)
+#   dflash2-4bit     (default) NVFP4 trunk & shared_expert + MXFP4 Marlin routed experts + FP8 lm_head + DFlash2 (dynamic k=5->3->2)
+#   dflash2-fp8exp   NVFP4 trunk & shared_expert + native FP8 experts (Humming) + FP8 lm_head + DFlash2 (dynamic k=5->3->2)
+#   dflash2-lossless 100% untouched FP8 target weights (Humming) + DFlash2 (dynamic k=5->3->2, NVFP4 drafter head copy)
 #
 # Environment overrides:
 #   WORKER_HOST=             SSH host/IP of 2nd DGX Spark (enables TP=2 mode)
@@ -42,7 +42,8 @@
 #   PORT=8000  HOST_IP=0.0.0.0  MASTER_PORT=25000
 #   GPU_UTIL=0.65 (TP=2) / 0.62 (TP=1)
 #   MAX_LEN=1048576 (TP=2) / 262144 (TP=1)
-#   MAX_SEQS=16 (TP=2) / 8 (TP=1)
+#   MAX_SEQS=32 (TP=2) / 8 (TP=1)
+#   SPEC_JSON=               Override full --speculative-config JSON (default: dynamic k=5->3->2 by batch size)
 #   MAX_BATCHED=8192  KV_DTYPE=nvfp4 (or fp8 via --fp8-kv)  INDEXER_KV_DTYPE=fp8
 #   BLOCK_SIZE=1344 (nvfp4) / 2304 (fp8)  ENGRAM_MODE=gpu (TP=2) / disk (TP=1)
 #   SKINNY_GEMM=1  DFLASH_DRAFT_HEAD=auto (nvfp4 on lossless, off on 4bit/fp8exp)  ROCE_ALLREDUCE=1  WARMUP=1
@@ -143,7 +144,7 @@ fi
 if [ "$TP2" = "1" ]; then
     GPU_UTIL="${GPU_UTIL:-0.65}"
     MAX_LEN="${MAX_LEN:-1048576}"
-    MAX_SEQS="${MAX_SEQS:-16}"
+    MAX_SEQS="${MAX_SEQS:-32}"
     ENGRAM_MODE="${ENGRAM_MODE:-gpu}"
 else
     GPU_UTIL="${GPU_UTIL:-0.62}"
@@ -163,7 +164,9 @@ fi
 MODEL_DIR="${MODEL_DIR_OVERRIDE:-$HOME/models/$MODEL_SUBDIR}"
 DFLASH_DIR="${DFLASH_DIR_OVERRIDE:-$HOME/models/$DFLASH_SUBDIR}"
 
-SPEC_JSON='{"method":"dflash","model":"/models/dflash2","num_speculative_tokens":7,"kv_cache_dtype":"bfloat16","rejection_sample_method":"block","draft_sample_method":"probabilistic"}'
+if [ -z "${SPEC_JSON:-}" ]; then
+    SPEC_JSON='{"method":"dflash","model":"/models/dflash2","num_speculative_tokens":5,"num_speculative_tokens_per_batch_size":[[1,2,5],[3,6,3],[7,32,2]],"kv_cache_dtype":"bfloat16","rejection_sample_method":"block","draft_sample_method":"probabilistic"}'
+fi
 case "$PROFILE" in
     dflash2-4bit)
         MOE_BACKEND="${MOE_BACKEND_OVERRIDE:-auto}"

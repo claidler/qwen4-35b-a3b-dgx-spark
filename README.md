@@ -12,15 +12,16 @@ Serves the official **[`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwe
 | **Single stream (thinking)** | **177.8 tok/s** (`19.6 ms/step`, peak **202.6**) |
 | **2 concurrent streams** | **340.5 tok/s** aggregate (peak **352.2**) |
 | **4 concurrent streams** | **507.4 tok/s** aggregate (peak **520.7**) |
-| **43K long context** | **6,612 tok/s** cold prefill · **213.4 tok/s** decode (`20.8 ms/step`) · **0.10 s** warm TTFT |
-| **KV cache pool (NVFP4 + FP8 indexer)** | **15.15M tokens** (**14.45×** full 1,048,576 context) |
-| **UMA headroom** | **~30–31 GiB free** per Spark |
+| **16–22 concurrent streams** *(realistic `T=0.7` reasoning)* | **703.5 tok/s** (`c=16`, **+28%**) · **827.1 tok/s** (`c=22`, **+69%**, `p95 TTFT 0.54s` vs `10.3s`) |
+| **43K long context** | **6,583–6,612 tok/s** cold prefill · **230.0 tok/s** decode (`18.9 ms/step`) · **0.08–0.10 s** warm TTFT |
+| **KV cache pool (NVFP4 + FP8 indexer)** | **15.02M tokens** (**14.32×** full 1,048,576 context) |
+| **UMA headroom** | **~30 GiB free** per Spark |
 
-*(Measured at `T=0` with `bench_qwen4.py`. Quality gauntlet `eval_quality.py`: Math 6/6, MMLU 4/4, coding PASS, 43K multi-turn needles PASS, tool-calling & all reasoning levels PASS, 0/8 false refusals, 0 loops.)*
+*(Single-stream / `c=2..4` measured at `T=0` with `bench_qwen4.py`; `c=16..22` high-concurrency A/B sweep and raw JSON logs in [`benchmarks/spec-decode-ab/`](benchmarks/spec-decode-ab/). Quality gauntlet `eval_quality.py`: Math 6/6, MMLU 4/4, coding PASS, tool-calling & all reasoning levels PASS, 0/8 false refusals, 0 loops.)*
 
 ## Why It's Fast
 
-In `Qwen4-35B-A3B-FP8`, **82% of per-step decode weight reads** (`4.63 GB / 5.64 GB`) are unquantized BF16 (`linear_attn`, `self_attn`, `shared_expert`, `lm_head`). Combining load-time quantization with DFlash2 (`k=7`), GB10-tuned skinny BF16 GEMM plans, SM121 JIT-compiled FlashInfer NVFP4 KV cache (`block-size 1344`, native to Qwen4), and dual-rail RoCEv2 `TP=2` with **RoCEnante** (`b12x` one-shot RoCE all-reduce ≤ 2 MB) delivers **~5.2× higher single-stream speed** than stock `TP=1` (`44.9 tok/s`) on the same FP8 checkpoint—with no custom Docker build required (only read-only overlay files mounted over `vllm/vllm-openai:qwen4`).
+In `Qwen4-35B-A3B-FP8`, **82% of per-step decode weight reads** (`4.63 GB / 5.64 GB`) are unquantized BF16 (`linear_attn`, `self_attn`, `shared_expert`, `lm_head`). Combining load-time quantization with DFlash2 dynamic batch-size speculative decoding (`k=5` for `c=1..2`, `k=3` for `c=3..6`, `k=2` for `c=7..32`, `MAX_SEQS=32`), GB10-tuned skinny BF16 GEMM plans, SM121 JIT-compiled FlashInfer NVFP4 KV cache (`block-size 1344`, native to Qwen4), and dual-rail RoCEv2 `TP=2` with **RoCEnante** (`b12x` one-shot RoCE all-reduce ≤ 2 MB) delivers **~5.2× higher single-stream speed** than stock `TP=1` (`44.9 tok/s`) and **+69% higher throughput at `c=22`** than static `k=7 / MAX_SEQS=16`—with no custom Docker build required (only read-only overlay files mounted over `vllm/vllm-openai:qwen4`).
 
 ### Profiles
 
@@ -109,6 +110,7 @@ WORKER_HOST=<worker-ip> ./stop.sh
 | `HCA` | `rocep1s0f0,roceP2p1s0f0` | Dual-rail RDMA HCA list |
 | `SERVED` / `PORT` | `qwen-4` / `8000` | Served model name and listen port |
 | `GPU_UTIL` / `MAX_LEN` | `0.65` / `1048576` | Memory fraction and max context (`0.62` / `262144` in `--single`) |
+| `MAX_SEQS` / `SPEC_JSON` | `32` / dynamic `5→3→2` | Max concurrent sequences (`8` in `--single`); DFlash2 batch-size schedule `[[1,2,5],[3,6,3],[7,32,2]]` |
 | `ENGRAM_MODE` | `gpu` | Engram placement: `gpu`, `ram`, or `disk` (`disk` in `--single`) |
 | `IMAGE` | `vllm/vllm-openai:qwen4` | Tested on `vllm 0.1.dev26393+gf247de72b` |
 

@@ -1,0 +1,68 @@
+{
+  "label": "winner-dyn-k5-3-2-ms32",
+  "model": "qwen-4",
+  "url": "http://127.0.0.1:8000",
+  "c1_nothink": {
+    "median_tps": 215.59,
+    "runs": [
+      231.24,
+      199.95
+    ],
+    "ttft_s": 0.057,
+    "accept": 3.93,
+    "ms_step": 18.3
+  },
+  "c1_think": {
+    "median_tps": 175.57,
+    "runs": [
+      155.38,
+      195.76
+    ],
+    "ttft_s": 0.052,
+    "accept": 3.18,
+    "ms_step": 18.3,
+    "reasoning_len": 1575
+  },
+  "c2_nothink": {
+    "n": 2,
+    "total_tokens": 1024,
+    "wall_s": 3.199,
+    "agg_tps": 320.1,
+    "per_stream_median": 166.41,
+    "per_stream": [
+      167.75,
+      165.06
+    ]
+  },
+  "c4_nothink": {
+    "n": 4,
+    "total_tokens": 2048,
+    "wall_s": 4.105,
+    "agg_tps": 498.9,
+    "per_stream_median": 130.07,
+    "per_stream": [
+      131.16,
+      128.99,
+      134.35,
+      127.12
+    ]
+  },
+  "long_cold": {
+    "prompt_tokens": 43135,
+    "ttft_s": 6.553,
+    "prefill_tps": 6582.5,
+    "decode_tps": 230.01,
+    "needle_ok": false
+  },
+  "long_warm": [
+    {
+      "ttft_s": 0.081,
+      "decode_tps": 144.87
+    },
+    {
+      "ttft_s": 0.089,
+      "decode_tps": 224.85
+    }
+  ],
+  "tool_call_ok": true
+}

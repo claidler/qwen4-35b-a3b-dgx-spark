@@ -1,0 +1,206 @@
+{
+  "label": "p3_dyn_k5_3_2_1_ms32",
+  "salt": "ab-final-v1",
+  "timestamp": "2026-12-08T09:02:37Z",
+  "c1_code": {
+    "median_decode_tps": 187.69,
+    "runs_decode_tps": [
+      177.14,
+      198.24
+    ],
+    "median_ttft_s": 0.066,
+    "completion_tokens": [
+      512,
+      512
+    ],
+    "spec": {
+      "drafts": 298,
+      "eff_k": 5.0,
+      "mean_acc_len": 3.443,
+      "draft_acc_rate": 0.489,
+      "per_pos_acc": {
+        "0": 0.765,
+        "1": 0.57,
+        "2": 0.466,
+        "3": 0.359,
+        "4": 0.282
+      },
+      "server_gen_toks": 1024,
+      "server_gen_tps": 183.02,
+      "server_prompt_toks": 154,
+      "prefix_hit_rate": 0.0
+    }
+  },
+  "c1_nothink": {
+    "median_decode_tps": 131.91,
+    "runs_decode_tps": [
+      137.28,
+      126.53
+    ],
+    "median_ttft_s": 0.055,
+    "completion_tokens": [
+      512,
+      512
+    ],
+    "spec": {
+      "drafts": 424,
+      "eff_k": 5.0,
+      "mean_acc_len": 2.417,
+      "draft_acc_rate": 0.283,
+      "per_pos_acc": {
+        "0": 0.623,
+        "1": 0.373,
+        "2": 0.215,
+        "3": 0.127,
+        "4": 0.08
+      },
+      "server_gen_toks": 1024,
+      "server_gen_tps": 130.08,
+      "server_prompt_toks": 186,
+      "prefix_hit_rate": 0.0
+    }
+  },
+  "c1_think": {
+    "median_decode_tps": 112.69,
+    "runs_decode_tps": [
+      114.35,
+      111.04
+    ],
+    "median_ttft_s": 0.058,
+    "completion_tokens": [
+      512,
+      512
+    ],
+    "spec": {
+      "drafts": 499,
+      "eff_k": 5.0,
+      "mean_acc_len": 2.052,
+      "draft_acc_rate": 0.21,
+      "per_pos_acc": {
+        "0": 0.527,
+        "1": 0.269,
+        "2": 0.146,
+        "3": 0.08,
+        "4": 0.03
+      },
+      "server_gen_toks": 1024,
+      "server_gen_tps": 111.44,
+      "server_prompt_toks": 184,
+      "prefix_hit_rate": 0.0
+    }
+  },
+  "concurrent": {
+    "4": {
+      "n": 4,
+      "wall_s": 5.24,
+      "total_comp_tokens": 1536,
+      "agg_tps": 293.34,
+      "median_stream_tps": 91.29,
+      "min_stream_tps": 81.84,
+      "max_stream_tps": 101.7,
+      "median_ttft_s": 0.552,
+      "p95_ttft_s": 0.552,
+      "spec": {
+        "drafts": 647,
+        "eff_k": 3.06,
+        "mean_acc_len": 2.372,
+        "draft_acc_rate": 0.448,
+        "per_pos_acc": {
+          "0": 0.682,
+          "1": 0.427,
+          "2": 0.261,
+          "3": 0.048,
+          "4": 0.048
+        },
+        "server_gen_toks": 1536,
+        "server_gen_tps": 293.34,
+        "server_prompt_toks": 11268,
+        "prefix_hit_rate": 0.716
+      }
+    },
+    "8": {
+      "n": 8,
+      "wall_s": 6.37,
+      "total_comp_tokens": 3072,
+      "agg_tps": 481.9,
+      "median_stream_tps": 66.92,
+      "min_stream_tps": 62.64,
+      "max_stream_tps": 70.86,
+      "median_ttft_s": 0.256,
+      "p95_ttft_s": 0.259,
+      "spec": {
+        "drafts": 1457,
+        "eff_k": 2.03,
+        "mean_acc_len": 2.106,
+        "draft_acc_rate": 0.544,
+        "per_pos_acc": {
+          "0": 0.671,
+          "1": 0.427,
+          "2": 0.209,
+          "3": 1.0,
+          "4": 0.5
+        },
+        "server_gen_toks": 3072,
+        "server_gen_tps": 481.9,
+        "server_prompt_toks": 22539,
+        "prefix_hit_rate": 0.954
+      }
+    },
+    "16": {
+      "n": 16,
+      "wall_s": 9.17,
+      "total_comp_tokens": 6144,
+      "agg_tps": 669.66,
+      "median_stream_tps": 44.72,
+      "min_stream_tps": 42.1,
+      "max_stream_tps": 47.39,
+      "median_ttft_s": 0.424,
+      "p95_ttft_s": 0.427,
+      "spec": {
+        "drafts": 3603,
+        "eff_k": 1.03,
+        "mean_acc_len": 1.704,
+        "draft_acc_rate": 0.682,
+        "per_pos_acc": {
+          "0": 0.694,
+          "1": 0.347,
+          "2": 0.25,
+          "3": 0.0,
+          "4": 0.0
+        },
+        "server_gen_toks": 6144,
+        "server_gen_tps": 669.66,
+        "server_prompt_toks": 45079,
+        "prefix_hit_rate": 0.954
+      }
+    },
+    "22": {
+      "n": 22,
+      "wall_s": 10.89,
+      "total_comp_tokens": 8448,
+      "agg_tps": 775.75,
+      "median_stream_tps": 38.41,
+      "min_stream_tps": 37.06,
+      "max_stream_tps": 42.4,
+      "median_ttft_s": 0.565,
+      "p95_ttft_s": 0.573,
+      "spec": {
+        "drafts": 4901,
+        "eff_k": 1.02,
+        "mean_acc_len": 1.721,
+        "draft_acc_rate": 0.709,
+        "per_pos_acc": {
+          "0": 0.716,
+          "1": 0.441,
+          "2": 0.125,
+          "3": 0.0,
+          "4": 0.0
+        },
+        "server_gen_toks": 8448,
+        "server_gen_tps": 775.75,
+        "server_prompt_toks": 61969,
+        "prefix_hit_rate": 0.954
+      }
+    }
+  }
+}
