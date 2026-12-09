@@ -44,9 +44,10 @@
 #   MAX_LEN=1048576 (TP=2) / 262144 (TP=1)
 #   MAX_SEQS=32 (TP=2) / 8 (TP=1)
 #   SPEC_JSON=               Override full --speculative-config JSON (default: dynamic k=5->3->2 by batch size)
-#   MAX_BATCHED=8192  KV_DTYPE=nvfp4 (or fp8 via --fp8-kv)  INDEXER_KV_DTYPE=fp8
+#   MAX_BATCHED=16384  KV_DTYPE=nvfp4 (or fp8 via --fp8-kv)  INDEXER_KV_DTYPE=fp8
 #   BLOCK_SIZE=1344 (nvfp4) / 2304 (fp8)  ENGRAM_MODE=gpu (TP=2) / disk (TP=1)
-#   SKINNY_GEMM=1  DFLASH_DRAFT_HEAD=auto (nvfp4 on lossless, off on 4bit/fp8exp)  ROCE_ALLREDUCE=1  WARMUP=1
+#   SKINNY_GEMM=1  DFLASH_SKINNY=1  HC_FUSED_UP=1 (HC_SMALL_M_MAX=8, HC_TRITON_MIN_M=128)
+#   DFLASH_DRAFT_HEAD=auto (nvfp4 on lossless, off on 4bit/fp8exp)  ROCE_ALLREDUCE=1  WARMUP=1
 #   CPUSET=5-9,15-19  RESTART=unless-stopped
 set -euo pipefail
 
@@ -66,11 +67,15 @@ IMAGE="${IMAGE:-vllm/vllm-openai:qwen4}"
 CONTAINER="${CONTAINER:-qwen4-vllm}"
 CACHE_REL="${CACHE_REL:-.cache/qwen4-vllm}"
 CACHE_DIR="${CACHE_DIR:-$HOME/$CACHE_REL}"
-MAX_BATCHED="${MAX_BATCHED:-8192}"
+MAX_BATCHED="${MAX_BATCHED:-16384}"
 KV_DTYPE="${KV_DTYPE:-nvfp4}"
 INDEXER_KV_DTYPE="${INDEXER_KV_DTYPE:-fp8}"
 BLOCK_SIZE_OVERRIDE="${BLOCK_SIZE:-}"
 SKINNY_GEMM="${SKINNY_GEMM:-1}"
+DFLASH_SKINNY="${DFLASH_SKINNY:-1}"
+HC_FUSED_UP="${HC_FUSED_UP:-1}"
+HC_SMALL_M_MAX="${HC_SMALL_M_MAX:-8}"
+HC_TRITON_MIN_M="${HC_TRITON_MIN_M:-128}"
 DFLASH_DRAFT_HEAD="${DFLASH_DRAFT_HEAD:-auto}"
 ROCE_ALLREDUCE="${ROCE_ALLREDUCE:-1}"
 WARMUP="${WARMUP:-1}"
@@ -300,6 +305,8 @@ if [ "$TP2" = "0" ]; then
         -v "${OVERLAY_DIR}/config.py:${VL}/model_executor/models/config.py:ro"
         -v "${OVERLAY_DIR}/model.py:${VL}/models/qwen4_exp/nvidia/model.py:ro"
         -v "${OVERLAY_DIR}/low_latency_gemm.py:${VL}/models/qwen4_exp/nvidia/low_latency_gemm.py:ro"
+        -v "${OVERLAY_DIR}/hyperconnection.py:${VL}/models/qwen4_exp/nvidia/hyperconnection.py:ro"
+        -v "${OVERLAY_DIR}/qwen3_dflash2.py:${VL}/model_executor/models/qwen3_dflash2.py:ro"
         -v "${OVERLAY_DIR}/dflash_utils.py:${VL}/v1/worker/gpu/spec_decode/dflash/utils.py:ro"
         -v "${OVERLAY_DIR}/cake_jit.py:${FI}/experimental/cake_qsa_nvfp4/cake_jit.py:ro"
         -v "${OVERLAY_DIR}/cake_build.json:${FI}/experimental/cake_qsa_nvfp4/build.json:ro"
@@ -313,7 +320,13 @@ if [ "$TP2" = "0" ]; then
         -e FLASHINFER_CUDA_ARCH_LIST=12.1a
         -e VLLM_MARLIN_USE_ATOMIC_ADD=1
         -e "QWEN4_SKINNY_GEMM=$SKINNY_GEMM"
+        -e "QWEN4_DFLASH_SKINNY=$DFLASH_SKINNY"
+        -e "QWEN4_HC_FUSED_UP=$HC_FUSED_UP"
+        -e "QWEN4_HC_SMALL_M_MAX=$HC_SMALL_M_MAX"
+        -e "QWEN4_HC_TRITON_MIN_M=$HC_TRITON_MIN_M"
         -e "QWEN4_DFLASH_DRAFT_HEAD=$DFLASH_DRAFT_HEAD"
+        -e MALLOC_MMAP_THRESHOLD_=65536
+        -e MALLOC_TRIM_THRESHOLD_=131072
         "$IMAGE" /models/qwen4
         --served-model-name "$SERVED"
         --host "$HOST_IP" --port "$PORT"
@@ -446,6 +459,8 @@ done; [ -n "$best" ] && echo "$best"; true'
             -v "${odir}/config.py:${VL}/model_executor/models/config.py:ro"
             -v "${odir}/model.py:${VL}/models/qwen4_exp/nvidia/model.py:ro"
             -v "${odir}/low_latency_gemm.py:${VL}/models/qwen4_exp/nvidia/low_latency_gemm.py:ro"
+            -v "${odir}/hyperconnection.py:${VL}/models/qwen4_exp/nvidia/hyperconnection.py:ro"
+            -v "${odir}/qwen3_dflash2.py:${VL}/model_executor/models/qwen3_dflash2.py:ro"
             -v "${odir}/dflash_utils.py:${VL}/v1/worker/gpu/spec_decode/dflash/utils.py:ro"
             -v "${odir}/cake_jit.py:${FI}/experimental/cake_qsa_nvfp4/cake_jit.py:ro"
             -v "${odir}/cake_build.json:${FI}/experimental/cake_qsa_nvfp4/build.json:ro"
@@ -463,7 +478,13 @@ done; [ -n "$best" ] && echo "$best"; true'
             -e FLASHINFER_CUDA_ARCH_LIST=12.1a
             -e VLLM_MARLIN_USE_ATOMIC_ADD=1
             -e "QWEN4_SKINNY_GEMM=$SKINNY_GEMM"
+            -e "QWEN4_DFLASH_SKINNY=$DFLASH_SKINNY"
+            -e "QWEN4_HC_FUSED_UP=$HC_FUSED_UP"
+            -e "QWEN4_HC_SMALL_M_MAX=$HC_SMALL_M_MAX"
+            -e "QWEN4_HC_TRITON_MIN_M=$HC_TRITON_MIN_M"
             -e "QWEN4_DFLASH_DRAFT_HEAD=$DFLASH_DRAFT_HEAD"
+            -e MALLOC_MMAP_THRESHOLD_=65536
+            -e MALLOC_TRIM_THRESHOLD_=131072
             -e "VLLM_ENABLE_ROCE_ALLREDUCE=$ROCE_ALLREDUCE"
             -e B12X_ROCE_CACHE_DIR=/root/.cache/b12x-roce
             -e TORCH_NCCL_ASYNC_ERROR_HANDLING=1

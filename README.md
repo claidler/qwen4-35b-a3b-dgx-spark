@@ -1,6 +1,6 @@
 # Qwen4-35B-A3B on DGX Spark (2× TP=2 RoCEv2)
 
-High-throughput serving recipe for [Qwen4-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8) on **2× NVIDIA DGX Spark (GB10)** over dual-rail 200GbE ConnectX-7 RoCEv2 (`TP=2`), using stock `vllm/vllm-openai:qwen4`, load-time online quantization, [RadixArk's DFlash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) drafter, **RoCEnante** (`b12x` one-shot RoCE all-reduce), SM121 JIT FlashInfer NVFP4 KV cache, GB10 skinny BF16 GEMM plans, and a GPU-sharded Engram table.
+High-throughput serving recipe for [Qwen4-35B-A3B-FP8](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8) on **2× NVIDIA DGX Spark (GB10)** over dual-rail 200GbE ConnectX-7 RoCEv2 (`TP=2`), using stock `vllm/vllm-openai:qwen4`, load-time online quantization, [RadixArk's DFlash2](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) drafter, **RoCEnante** (`b12x` one-shot RoCE all-reduce), SM121 JIT FlashInfer NVFP4 KV cache, fused SM121 HyperConnection `up+gate+mix` kernels, GB10 skinny BF16 GEMM plans (target + drafter), and a GPU-sharded Engram table.
 
 Serves the official **[`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8)** by default, with a one-flag `--abliterated` option for [`slugger2333/Qwen4-35B-A3B-FP8-Abliterated`](https://huggingface.co/slugger2333/Qwen4-35B-A3B-FP8-Abliterated).
 
@@ -8,13 +8,13 @@ Serves the official **[`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwe
 
 | Metric | Default (`dflash2-4bit`, NVFP4 KV + RoCEnante) |
 |---|---:|
-| **Single stream (no-think)** | **234.5 tok/s** (`19.7 ms/step`, peak **243.3**) |
-| **Single stream (thinking)** | **177.8 tok/s** (`19.6 ms/step`, peak **202.6**) |
-| **2 concurrent streams** | **340.5 tok/s** aggregate (peak **352.2**) |
-| **4 concurrent streams** | **507.4 tok/s** aggregate (peak **520.7**) |
-| **16–22 concurrent streams** *(realistic `T=0.7` reasoning)* | **703.5 tok/s** (`c=16`, **+28%**) · **827.1 tok/s** (`c=22`, **+69%**, `p95 TTFT 0.54s` vs `10.3s`) |
-| **43K long context** | **6,583–6,612 tok/s** cold prefill · **230.0 tok/s** decode (`18.9 ms/step`) · **0.08–0.10 s** warm TTFT |
-| **KV cache pool (NVFP4 + FP8 indexer)** | **15.02M tokens** (**14.32×** full 1,048,576 context) |
+| **Single stream (no-think)** | **219–235 tok/s** (`17.7 ms/step`, peak **243.3**) |
+| **Single stream (thinking)** | **178–195 tok/s** (`17.5 ms/step`, peak **202.6**) |
+| **2 concurrent streams** | **355.3 tok/s** aggregate |
+| **4 concurrent streams** | **480–507 tok/s** aggregate (`25.2 ms/step` realistic `T=0.7`) |
+| **16–22 concurrent streams** *(realistic `T=0.7` reasoning)* | **693–704 tok/s** (`c=16`) · **813–827 tok/s** (`c=22`, `p95 TTFT 0.54–0.75s`) |
+| **Long context (42K / 91K)** | **7,194 / 7,150 tok/s** cold prefill (**+20% / +11%**) · **232.7 tok/s** decode (`18.5 ms/step`) · **0.14 s** warm TTFT |
+| **KV cache pool (NVFP4 + FP8 indexer)** | **14.76M tokens** (**14.08×** full 1,048,576 context) |
 | **UMA headroom** | **~30 GiB free** per Spark |
 
 *(Single-stream / `c=2..4` measured at `T=0` with `bench_qwen4.py`; `c=16..22` high-concurrency A/B sweep and raw JSON logs in [`benchmarks/spec-decode-ab/`](benchmarks/spec-decode-ab/). Quality gauntlet `eval_quality.py`: Math 6/6, MMLU 4/4, coding PASS, tool-calling & all reasoning levels PASS, 0/8 false refusals, 0 loops.)*
@@ -102,7 +102,9 @@ WORKER_HOST=<worker-ip> ./stop.sh
 | `--4bit` / `--fp8exp` / `--lossless` | `--4bit` | Select quantization profile (`PROFILE=...`) |
 | `--nvfp4-kv` / `--fp8-kv` | `--nvfp4-kv` | SM121 JIT FlashInfer NVFP4 KV (`BLOCK_SIZE=1344`, default) or FP8 KV fallback (`BLOCK_SIZE=2304`) |
 | `--single` | off | Run 1× Spark `TP=1` |
-| `SKINNY_GEMM` / `DFLASH_DRAFT_HEAD` | `1` / `auto` | GB10 skinny BF16 GEMM plans; drafter-only NVFP4 `lm_head` copy (`nvfp4` on `--lossless`, untouched target BF16) |
+| `SKINNY_GEMM` / `DFLASH_SKINNY` | `1` / `1` | GB10 skinny BF16 GEMM plans for target (`gdn.in_proj_ba`, `router`, `hc.down`, etc.) and DFlash2 drafter |
+| `HC_FUSED_UP` | `1` | Fused SM121 HyperConnection `up+gate+mix` (`HC_SMALL_M_MAX=8` CuTe DSL decode, `HC_TRITON_MIN_M=128` Triton prefill) |
+| `DFLASH_DRAFT_HEAD` / `MAX_BATCHED` | `auto` / `16384` | Drafter-only NVFP4 `lm_head` copy (`nvfp4` on `--lossless`); batched prefill + image/video encoder token budget |
 | `ROCE_ALLREDUCE` | `1` | Enable RoCEnante (`b12x` one-shot RoCE all-reduce ≤ 2 MB on TP=2; set `0` for NCCL only) |
 | `INDEXER_KV_DTYPE` / `WARMUP` | `fp8` / `1` | QSA sparse-attention indexer KV dtype; post-boot warm-up check (`0` to skip) |
 | `WORKER_HOST` / `WORKER_USER` | *(unset)* | Worker Spark SSH host and optional username |

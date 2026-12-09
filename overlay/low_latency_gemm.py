@@ -522,6 +522,73 @@ QWEN4_35B_SM121_SKINNY_PLANS: dict[tuple[int, int], dict[int, SkinnyGemmConfig]]
         8: SkinnyGemmConfig(8, 128, 1, k_unroll=1, vector_width=8, static_k=8192),
         16: SkinnyGemmConfig(16, 64, 2, k_unroll=4, vector_width=8, static_k=8192),
     },
+    # gdn.in_proj_ba (TP=2; M=1 loses to cuBLAS so start at M=2)
+    (32, 2048): {
+        2: SkinnyGemmConfig(2, 256, 1, k_unroll=1, vector_width=4, static_k=2048),
+        4: SkinnyGemmConfig(4, 128, 2, k_unroll=1, vector_width=4, static_k=2048),
+        8: SkinnyGemmConfig(8, 64, 1, k_unroll=2, vector_width=4, static_k=2048),
+        16: SkinnyGemmConfig(16, 256, 1, k_unroll=4, vector_width=4, static_k=2048),
+    },
+    # dflash.gate_up (TP=2; also target gdn.in_proj_qkvz at TP=2 lossless)
+    (6144, 2048): {
+        1: SkinnyGemmConfig(1, 128, 2, k_unroll=1, vector_width=4, static_k=2048),
+        2: SkinnyGemmConfig(2, 64, 2, k_unroll=1, vector_width=8, static_k=2048),
+        4: SkinnyGemmConfig(4, 64, 1, k_unroll=4, vector_width=8, static_k=2048),
+        8: SkinnyGemmConfig(8, 64, 2, k_unroll=2, vector_width=8, static_k=2048),
+        16: SkinnyGemmConfig(16, 64, 2, k_unroll=4, vector_width=8, static_k=2048),
+    },
+    # dflash.down (TP=2; M=16 loses to cuBLAS so stop at M=8)
+    (2048, 3072): {
+        1: SkinnyGemmConfig(1, 128, 2, k_unroll=2, vector_width=8, static_k=3072),
+        2: SkinnyGemmConfig(2, 128, 2, k_unroll=4, vector_width=4, static_k=3072),
+        4: SkinnyGemmConfig(4, 64, 1, k_unroll=1, vector_width=4, static_k=3072),
+        8: SkinnyGemmConfig(8, 64, 2, k_unroll=2, vector_width=4, static_k=3072),
+    },
+    # dflash.qkv (TP=2; M=1 and M=16 lose to cuBLAS so cover M=2..8)
+    (1280, 2048): {
+        2: SkinnyGemmConfig(2, 128, 2, k_unroll=4, vector_width=4, static_k=2048),
+        4: SkinnyGemmConfig(4, 64, 2, k_unroll=4, vector_width=8, static_k=2048),
+        8: SkinnyGemmConfig(8, 64, 2, k_unroll=2, vector_width=4, static_k=2048),
+    },
+    # dflash.conv_proj (replicated; also shared.gate_up at TP=2 lossless; M=1 loses)
+    (512, 2048): {
+        2: SkinnyGemmConfig(2, 128, 2, k_unroll=1, vector_width=8, static_k=2048),
+        4: SkinnyGemmConfig(4, 64, 2, k_unroll=4, vector_width=8, static_k=2048),
+        8: SkinnyGemmConfig(8, 64, 2, k_unroll=2, vector_width=4, static_k=2048),
+        16: SkinnyGemmConfig(16, 64, 2, k_unroll=4, vector_width=8, static_k=2048),
+    },
+    # dflash.fc (replicated)
+    (2048, 10240): {
+        1: SkinnyGemmConfig(1, 256, 1, k_unroll=4, vector_width=8, static_k=10240),
+        2: SkinnyGemmConfig(2, 256, 1, k_unroll=1, vector_width=8, static_k=10240),
+        4: SkinnyGemmConfig(4, 256, 1, k_unroll=2, vector_width=8, static_k=10240),
+        8: SkinnyGemmConfig(8, 256, 2, k_unroll=1, vector_width=8, static_k=10240),
+        16: SkinnyGemmConfig(16, 128, 2, k_unroll=1, vector_width=8, static_k=10240),
+    },
+    # dflash.qkv (TP=1)
+    (2560, 2048): {
+        1: SkinnyGemmConfig(1, 128, 1, k_unroll=2, vector_width=8, static_k=2048),
+        2: SkinnyGemmConfig(2, 64, 1, k_unroll=1, vector_width=8, static_k=2048),
+        4: SkinnyGemmConfig(4, 64, 1, k_unroll=1, vector_width=4, static_k=2048),
+        8: SkinnyGemmConfig(8, 256, 1, k_unroll=1, vector_width=4, static_k=2048),
+        16: SkinnyGemmConfig(16, 128, 1, k_unroll=4, vector_width=8, static_k=2048),
+    },
+    # dflash.o_proj (TP=1; also target gdn.out_proj / qsa.o_proj at TP=2 lossless)
+    (2048, 2048): {
+        1: SkinnyGemmConfig(1, 256, 1, k_unroll=2, vector_width=4, static_k=2048),
+        2: SkinnyGemmConfig(2, 256, 1, k_unroll=4, vector_width=4, static_k=2048),
+        4: SkinnyGemmConfig(4, 128, 1, k_unroll=2, vector_width=8, static_k=2048),
+        8: SkinnyGemmConfig(8, 64, 1, k_unroll=4, vector_width=4, static_k=2048),
+        16: SkinnyGemmConfig(16, 128, 1, k_unroll=1, vector_width=8, static_k=2048),
+    },
+    # dflash.down (TP=1)
+    (2048, 6144): {
+        1: SkinnyGemmConfig(1, 256, 1, k_unroll=4, vector_width=8, static_k=6144),
+        2: SkinnyGemmConfig(2, 64, 1, k_unroll=2, vector_width=8, static_k=6144),
+        4: SkinnyGemmConfig(4, 64, 1, k_unroll=4, vector_width=8, static_k=6144),
+        8: SkinnyGemmConfig(8, 128, 1, k_unroll=2, vector_width=8, static_k=6144),
+        16: SkinnyGemmConfig(16, 128, 2, k_unroll=2, vector_width=4, static_k=6144),
+    },
 }
 
 
@@ -539,7 +606,7 @@ def _register_qwen4_35b_sm121_plans() -> None:
         have = sorted(shape_plan)
         if not have:
             continue
-        for m in range(1, have[-1] + 1):
+        for m in range(have[0], have[-1] + 1):
             if m not in shape_plan:
                 base = shape_plan[next(b for b in have if b >= m)]
                 shape_plan[m] = dataclasses.replace(base, num_rows=m)
