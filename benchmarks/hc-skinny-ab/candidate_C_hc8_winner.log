@@ -1,0 +1,32 @@
+=== 1. bench_qwen4 (Candidate C) ===
+
+================ candidate_C (http://127.0.0.1:8000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=219.28 tok/s ([231.5, 207.07]) ttft=0.054s | accept=3.88 step=17.7ms
+  c=1 think(T=0):     decode=188.95 tok/s ([183.15, 194.76]) ttft=0.05s | accept=3.31 step=17.5ms | rlen=1996
+  c=2 no-think:       agg=355.31 tok/s (per-stream=[180.85, 185.22])
+  c=4 no-think:       agg=480.48 tok/s (per-stream=[122.22, 123.42, 126.72, 125.98])
+  long-cold(47.5k):   prompt=42180 ttft=5.863s (7194.3 p/s) decode=232.7 tok/s | accept=4.31 step=18.5ms | needle=True
+  long-warm t2:      ttft=0.764s decode=179.79 tok/s | needle77=True
+  long-warm t3:      ttft=0.143s decode=240.06 tok/s
+  tool-call:          ok=True ttft=0.216s
+  SUMMARY [candidate_C]: c1_nt=219.28 c1_th=188.95 c2_agg=355.31 c4_agg=480.48 | tool=True
+=== 2. bench_prefill (Candidate C) ===
+  prefill( 38587 tok): ttft= 5.320s  tput= 7253.5 tok/s
+  prefill( 91309 tok): ttft=12.770s  tput= 7150.1 tok/s
+=== 3. ab_spec_bench (Candidate C) ===
+=== Benchmark [candidate_C] url=http://127.0.0.1:8000 salt=ab-v11-spec ===
+  c=1 code     (T=0): decode=187.81 tok/s (runs=[185.27, 190.34]) ttft=0.051s | eff_k=5.0 acc_len=3.35 acc_rate=46.9%
+  c=1 prose    (T=0): decode=135.16 tok/s (runs=[134.35, 135.98]) ttft=0.057s | eff_k=5.0 acc_len=2.41 acc_rate=28.1%
+  c=1 think    (T=0): decode=109.41 tok/s (runs=[109.32, 109.49]) ttft=0.049s | eff_k=5.0 acc_len=1.91 acc_rate=18.2%
+  c=4  realistic(T=0.7): agg= 282.95 tok/s (srv= 282.95) med_stream=88.75 ttft_med=0.50s p95=0.50s | eff_k=3.11 acc_len=2.23 acc_rate=39.6% pfx=72% wall=5.4s
+  c=8  realistic(T=0.7): agg= 478.24 tok/s (srv= 478.24) med_stream=64.56 ttft_med=0.27s p95=0.27s | eff_k=2.06 acc_len=2.12 acc_rate=54.6% pfx=95% wall=6.4s
+  c=16 realistic(T=0.7): agg= 693.33 tok/s (srv= 693.33) med_stream=47.80 ttft_med=0.33s p95=0.34s | eff_k=2.02 acc_len=2.13 acc_rate=56.1% pfx=95% wall=8.9s
+  c=22 realistic(T=0.7): agg= 812.71 tok/s (srv= 812.71) med_stream=40.97 ttft_med=0.40s p95=0.75s | eff_k=2.01 acc_len=2.15 acc_rate=57.2% pfx=95% wall=10.4s
+=== 4. A vs B vs C step-time comparison ===
+c1_code    | A:  181.7 (18.47ms) | B(<=64):  196.1 (17.85ms) | C(<=8):  187.8 (17.82ms) | C vs A: tps  +3.4% step  -3.5%
+c1_nothink | A:  125.2 (18.40ms) | B(<=64):  126.3 (17.74ms) | C(<=8):  135.2 (17.80ms) | C vs A: tps  +8.0% step  -3.2%
+c1_think   | A:  111.1 (18.17ms) | B(<=64):  131.3 (17.22ms) | C(<=8):  109.4 (17.46ms) | C vs A: tps  -1.5% step  -3.9%
+c=4        | A:  293.3 (26.41ms) | B(<=64):  314.1 (27.33ms) | C(<=8):  282.9 (25.16ms) | C vs A: tps  -3.5% step  -4.7%
+c=8        | A:  486.9 (32.45ms) | B(<=64):  475.4 (32.86ms) | C(<=8):  478.2 (32.92ms) | C vs A: tps  -1.8% step  +1.4%
+c=16       | A:  687.0 (43.95ms) | B(<=64):  683.1 (45.66ms) | C(<=8):  693.3 (44.67ms) | C vs A: tps  +0.9% step  +1.6%
+c=22       | A:  839.5 (52.64ms) | B(<=64):  806.8 (52.61ms) | C(<=8):  812.7 (52.43ms) | C vs A: tps  -3.2% step  -0.4%

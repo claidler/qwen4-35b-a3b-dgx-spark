@@ -1,0 +1,30 @@
+=== 1. bench_qwen4 (Candidate B) ===
+
+================ candidate_B (http://127.0.0.1:8000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=226.95 tok/s ([237.51, 216.4]) ttft=0.055s | accept=4.00 step=17.6ms
+  c=1 think(T=0):     decode=200.57 tok/s ([178.83, 222.31]) ttft=0.06s | accept=3.50 step=17.6ms | rlen=473
+  c=2 no-think:       agg=306.85 tok/s (per-stream=[157.86, 167.59])
+  c=4 no-think:       agg=464.55 tok/s (per-stream=[118.94, 118.18, 125.92, 118.93])
+  long-cold(47.5k):   prompt=42180 ttft=5.843s (7218.9 p/s) decode=224.44 tok/s | accept=4.16 step=18.6ms | needle=True
+  long-warm t2:      ttft=0.747s decode=162.16 tok/s | needle77=True
+  long-warm t3:      ttft=0.145s decode=170.07 tok/s
+  tool-call:          ok=True ttft=0.231s
+  SUMMARY [candidate_B]: c1_nt=226.95 c1_th=200.57 c2_agg=306.85 c4_agg=464.55 | tool=True
+=== 2. bench_prefill (Candidate B) ===
+  prefill( 38587 tok): ttft= 5.300s  tput= 7280.9 tok/s
+  prefill( 91309 tok): ttft=12.723s  tput= 7176.8 tok/s
+=== 3. ab_spec_bench (Candidate B) ===
+=== Benchmark [candidate_B] url=http://127.0.0.1:8000 salt=ab-v11-spec ===
+  c=1 code     (T=0): decode=196.08 tok/s (runs=[196.2, 195.96]) ttft=0.057s | eff_k=5.0 acc_len=3.50 acc_rate=50.0%
+  c=1 prose    (T=0): decode=126.33 tok/s (runs=[127.05, 125.61]) ttft=0.048s | eff_k=5.0 acc_len=2.24 acc_rate=24.8%
+  c=1 think    (T=0): decode=131.27 tok/s (runs=[149.3, 113.24]) ttft=0.057s | eff_k=5.0 acc_len=2.26 acc_rate=25.2%
+  c=4  realistic(T=0.7): agg= 314.05 tok/s (srv= 314.05) med_stream=88.62 ttft_med=0.51s p95=0.55s | eff_k=3.03 acc_len=2.42 acc_rate=46.9% pfx=72% wall=4.9s
+  c=8  realistic(T=0.7): agg= 475.37 tok/s (srv= 475.37) med_stream=66.09 ttft_med=0.18s p95=0.18s | eff_k=2.08 acc_len=2.17 acc_rate=56.2% pfx=95% wall=6.5s
+  c=16 realistic(T=0.7): agg= 683.13 tok/s (srv= 683.13) med_stream=47.44 ttft_med=0.57s p95=0.58s | eff_k=2.02 acc_len=2.17 acc_rate=57.7% pfx=95% wall=9.0s
+  c=22 realistic(T=0.7): agg= 806.77 tok/s (srv= 806.77) med_stream=40.94 ttft_med=0.28s p95=0.53s | eff_k=2.02 acc_len=2.15 acc_rate=57.2% pfx=95% wall=10.5s
+=== 4. free memory (Candidate B) ===
+               total        used        free      shared  buff/cache   available
+Mem:           121Gi        94Gi        30Gi       1.1Gi       3.9Gi        27Gi
+Swap:           15Gi       364Mi        15Gi
+=== 5. memguard low watermark ===
+min_free_mib=31354 min_avail_mib=27690 last_free_mib=31441 last_avail_mib=27778

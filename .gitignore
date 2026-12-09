@@ -1,5 +1,6 @@
 logs/
 *.log
+!benchmarks/**/*.log
 *.bak*
 __pycache__/
 *.pyc

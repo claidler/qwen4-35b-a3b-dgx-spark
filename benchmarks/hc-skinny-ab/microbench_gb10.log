@@ -1,0 +1,64 @@
+================ 1. HyperConnection up+gate+mix (H=2048, R=256, HC=4) ================
+small_m_supported: True
+triton_supported:  True
+
+--- Small-M decode (CuTe DSL vs unfused F.linear + hc_gate_mix) ---
+  M=  1: unfused= 16.13us  small_m=  5.43us  speedup= 2.97x  saved/step(81x)=+0.87ms  max_err=0.0010 (rel=0.0022)
+  M=  2: unfused= 16.20us  small_m=  5.49us  speedup= 2.95x  saved/step(81x)=+0.87ms  max_err=0.0010 (rel=0.0022)
+  M=  4: unfused= 16.18us  small_m=  5.41us  speedup= 2.99x  saved/step(81x)=+0.87ms  max_err=0.0020 (rel=0.0039)
+  M=  6: unfused= 16.29us  small_m=  5.32us  speedup= 3.06x  saved/step(81x)=+0.89ms  max_err=0.0020 (rel=0.0043)
+  M=  8: unfused= 15.97us  small_m=  5.21us  speedup= 3.06x  saved/step(81x)=+0.87ms  max_err=0.0010 (rel=0.0022)
+  M= 12: unfused= 15.84us  small_m=  6.03us  speedup= 2.62x  saved/step(81x)=+0.79ms  max_err=0.0020 (rel=0.0028)
+  M= 16: unfused= 15.79us  small_m=  6.81us  speedup= 2.32x  saved/step(81x)=+0.73ms  max_err=0.0020 (rel=0.0038)
+  M= 20: unfused= 16.31us  small_m= 10.89us  speedup= 1.50x  saved/step(81x)=+0.44ms  max_err=0.0020 (rel=0.0037)
+  M= 24: unfused= 20.15us  small_m= 13.78us  speedup= 1.46x  saved/step(81x)=+0.52ms  max_err=0.0020 (rel=0.0035)
+  M= 32: unfused= 18.43us  small_m= 10.75us  speedup= 1.71x  saved/step(81x)=+0.62ms  max_err=0.0020 (rel=0.0036)
+  M= 48: unfused= 16.77us  small_m=  9.88us  speedup= 1.70x  saved/step(81x)=+0.56ms  max_err=0.0020 (rel=0.0036)
+  M= 64: unfused= 16.07us  small_m= 10.33us  speedup= 1.56x  saved/step(81x)=+0.46ms  max_err=0.0020 (rel=0.0037)
+
+--- Prefill / Large-M (Triton vs unfused F.linear + hc_gate_mix) ---
+  M=  128: unfused=    16.3us  triton=    11.4us  speedup= 1.43x  saved/chunk(81x)=+0.40ms  max_err=0.0000 (rel=0.0000)
+  M=  256: unfused=    25.2us  triton=    19.5us  speedup= 1.29x  saved/chunk(81x)=+0.46ms  max_err=0.0000 (rel=0.0000)
+  M=  512: unfused=    63.1us  triton=    33.8us  speedup= 1.87x  saved/chunk(81x)=+2.37ms  max_err=0.0000 (rel=0.0000)
+  M= 1024: unfused=   232.3us  triton=    94.8us  speedup= 2.45x  saved/chunk(81x)=+11.13ms  max_err=0.0000 (rel=0.0000)
+  M= 2048: unfused=   463.8us  triton=   188.0us  speedup= 2.47x  saved/chunk(81x)=+22.34ms  max_err=0.0000 (rel=0.0000)
+  M= 4096: unfused=  1039.1us  triton=   425.3us  speedup= 2.44x  saved/chunk(81x)=+49.72ms  max_err=0.0000 (rel=0.0000)
+  M= 8192: unfused=  2281.9us  triton=   907.6us  speedup= 2.51x  saved/chunk(81x)=+111.31ms  max_err=0.0000 (rel=0.0000)
+  M=16384: unfused=  4870.9us  triton=  2047.6us  speedup= 2.38x  saved/chunk(81x)=+228.69ms  max_err=0.0000 (rel=0.0000)
+
+================ 2. TP=2 Qwen4 + DFlash2 Skinny BF16 GEMMs ================
+  gdn.in_proj_ba_tp2   (   32x 2048) M= 1: cublas=  5.80us  skinny=  7.40us  LOSE (0.78x, +0.0us/step)  {'num_rows': 1, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 1, 'vector_width': 8, 'static_k': 2048}
+  gdn.in_proj_ba_tp2   (   32x 2048) M= 2: cublas=  8.90us  skinny=  7.38us  WIN  (1.21x, +45.4us/step)  {'num_rows': 2, 'block_size': 256, 'outputs_per_block': 1, 'k_unroll': 1, 'vector_width': 4, 'static_k': 2048}
+  gdn.in_proj_ba_tp2   (   32x 2048) M= 4: cublas=  8.86us  skinny=  7.41us  WIN  (1.20x, +43.6us/step)  {'num_rows': 4, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 1, 'vector_width': 4, 'static_k': 2048}
+  gdn.in_proj_ba_tp2   (   32x 2048) M= 8: cublas= 14.12us  skinny=  7.43us  WIN  (1.90x, +200.7us/step)  {'num_rows': 8, 'block_size': 64, 'outputs_per_block': 1, 'k_unroll': 2, 'vector_width': 4, 'static_k': 2048}
+  gdn.in_proj_ba_tp2   (   32x 2048) M=16: cublas=  9.24us  skinny=  7.42us  WIN  (1.24x, +54.5us/step)  {'num_rows': 16, 'block_size': 256, 'outputs_per_block': 1, 'k_unroll': 4, 'vector_width': 4, 'static_k': 2048}
+  dflash.qkv_tp2       ( 1280x 2048) M= 1: cublas=  7.26us  skinny=  7.48us  LOSE (0.97x, +0.0us/step)  {'num_rows': 1, 'block_size': 256, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 4, 'static_k': 2048}
+  dflash.qkv_tp2       ( 1280x 2048) M= 2: cublas=  9.34us  skinny=  7.38us  WIN  (1.27x, +9.8us/step)  {'num_rows': 2, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 4, 'static_k': 2048}
+  dflash.qkv_tp2       ( 1280x 2048) M= 4: cublas= 12.92us  skinny=  7.46us  WIN  (1.73x, +27.3us/step)  {'num_rows': 4, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 8, 'static_k': 2048}
+  dflash.qkv_tp2       ( 1280x 2048) M= 8: cublas=  9.51us  skinny=  7.55us  WIN  (1.26x, +9.8us/step)  {'num_rows': 8, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 2, 'vector_width': 4, 'static_k': 2048}
+  dflash.qkv_tp2       ( 1280x 2048) M=16: cublas= 10.02us  skinny= 10.85us  LOSE (0.92x, +0.0us/step)  {'num_rows': 16, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 2, 'vector_width': 8, 'static_k': 2048}
+  dflash.o_proj_tp2    ( 2048x 1024) M= 1: cublas=  5.85us  skinny=  7.43us  LOSE (0.79x, +0.0us/step)  {'num_rows': 1, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 4, 'static_k': 1024}
+  dflash.o_proj_tp2    ( 2048x 1024) M= 2: cublas=  6.09us  skinny=  7.69us  LOSE (0.79x, +0.0us/step)  {'num_rows': 2, 'block_size': 128, 'outputs_per_block': 1, 'k_unroll': 1, 'vector_width': 4, 'static_k': 1024}
+  dflash.o_proj_tp2    ( 2048x 1024) M= 4: cublas=  6.01us  skinny=  7.53us  LOSE (0.80x, +0.0us/step)  {'num_rows': 4, 'block_size': 128, 'outputs_per_block': 1, 'k_unroll': 1, 'vector_width': 4, 'static_k': 1024}
+  dflash.o_proj_tp2    ( 2048x 1024) M= 8: cublas=  6.32us  skinny=  7.79us  LOSE (0.81x, +0.0us/step)  {'num_rows': 8, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 1, 'vector_width': 8, 'static_k': 1024}
+  dflash.o_proj_tp2    ( 2048x 1024) M=16: cublas=  6.59us  skinny= 12.10us  LOSE (0.54x, +0.0us/step)  {'num_rows': 16, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 2, 'vector_width': 8, 'static_k': 1024}
+  dflash.gate_up_tp2   ( 6144x 2048) M= 1: cublas= 82.93us  skinny= 28.59us  WIN  (2.90x, +271.7us/step)  {'num_rows': 1, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 1, 'vector_width': 4, 'static_k': 2048}
+  dflash.gate_up_tp2   ( 6144x 2048) M= 2: cublas= 41.44us  skinny= 28.67us  WIN  (1.45x, +63.8us/step)  {'num_rows': 2, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 1, 'vector_width': 8, 'static_k': 2048}
+  dflash.gate_up_tp2   ( 6144x 2048) M= 4: cublas= 53.42us  skinny= 28.48us  WIN  (1.88x, +124.7us/step)  {'num_rows': 4, 'block_size': 64, 'outputs_per_block': 1, 'k_unroll': 4, 'vector_width': 8, 'static_k': 2048}
+  dflash.gate_up_tp2   ( 6144x 2048) M= 8: cublas= 42.31us  skinny= 31.82us  WIN  (1.33x, +52.5us/step)  {'num_rows': 8, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 2, 'vector_width': 8, 'static_k': 2048}
+  dflash.gate_up_tp2   ( 6144x 2048) M=16: cublas= 53.04us  skinny= 42.49us  WIN  (1.25x, +52.8us/step)  {'num_rows': 16, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 8, 'static_k': 2048}
+  dflash.down_tp2      ( 2048x 3072) M= 1: cublas= 13.82us  skinny=  7.72us  WIN  (1.79x, +30.5us/step)  {'num_rows': 1, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 2, 'vector_width': 8, 'static_k': 3072}
+  dflash.down_tp2      ( 2048x 3072) M= 2: cublas= 14.40us  skinny=  7.98us  WIN  (1.80x, +32.1us/step)  {'num_rows': 2, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 4, 'static_k': 3072}
+  dflash.down_tp2      ( 2048x 3072) M= 4: cublas= 14.55us  skinny=  8.38us  WIN  (1.74x, +30.9us/step)  {'num_rows': 4, 'block_size': 64, 'outputs_per_block': 1, 'k_unroll': 1, 'vector_width': 4, 'static_k': 3072}
+  dflash.down_tp2      ( 2048x 3072) M= 8: cublas= 15.07us  skinny= 12.71us  WIN  (1.19x, +11.8us/step)  {'num_rows': 8, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 2, 'vector_width': 4, 'static_k': 3072}
+  dflash.down_tp2      ( 2048x 3072) M=16: cublas= 16.21us  skinny= 22.33us  LOSE (0.73x, +0.0us/step)  {'num_rows': 16, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 4, 'static_k': 3072}
+  dflash.conv_proj     (  512x 2048) M= 1: cublas=  5.64us  skinny=  7.42us  LOSE (0.76x, +0.0us/step)  {'num_rows': 1, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 8, 'static_k': 2048}
+  dflash.conv_proj     (  512x 2048) M= 2: cublas=  8.00us  skinny=  7.36us  WIN  (1.09x, +6.4us/step)  {'num_rows': 2, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 1, 'vector_width': 8, 'static_k': 2048}
+  dflash.conv_proj     (  512x 2048) M= 4: cublas=  7.75us  skinny=  7.42us  WIN  (1.04x, +3.3us/step)  {'num_rows': 4, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 8, 'static_k': 2048}
+  dflash.conv_proj     (  512x 2048) M= 8: cublas=  7.71us  skinny=  7.51us  WIN  (1.03x, +1.9us/step)  {'num_rows': 8, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 2, 'vector_width': 4, 'static_k': 2048}
+  dflash.conv_proj     (  512x 2048) M=16: cublas=  7.65us  skinny=  7.50us  WIN  (1.02x, +1.5us/step)  {'num_rows': 16, 'block_size': 64, 'outputs_per_block': 2, 'k_unroll': 4, 'vector_width': 8, 'static_k': 2048}
+  dflash.fc            ( 2048x10240) M= 1: cublas=142.25us  skinny=118.03us  WIN  (1.21x, +24.2us/step)  {'num_rows': 1, 'block_size': 256, 'outputs_per_block': 1, 'k_unroll': 4, 'vector_width': 8, 'static_k': 10240}
+  dflash.fc            ( 2048x10240) M= 2: cublas=186.90us  skinny=117.25us  WIN  (1.59x, +69.7us/step)  {'num_rows': 2, 'block_size': 256, 'outputs_per_block': 1, 'k_unroll': 1, 'vector_width': 8, 'static_k': 10240}
+  dflash.fc            ( 2048x10240) M= 4: cublas=189.38us  skinny=114.54us  WIN  (1.65x, +74.8us/step)  {'num_rows': 4, 'block_size': 256, 'outputs_per_block': 1, 'k_unroll': 2, 'vector_width': 8, 'static_k': 10240}
+  dflash.fc            ( 2048x10240) M= 8: cublas=197.44us  skinny=131.69us  WIN  (1.50x, +65.7us/step)  {'num_rows': 8, 'block_size': 256, 'outputs_per_block': 2, 'k_unroll': 1, 'vector_width': 8, 'static_k': 10240}
+  dflash.fc            ( 2048x10240) M=16: cublas=204.26us  skinny=163.47us  WIN  (1.25x, +40.8us/step)  {'num_rows': 16, 'block_size': 128, 'outputs_per_block': 2, 'k_unroll': 1, 'vector_width': 8, 'static_k': 10240}
