@@ -17,7 +17,7 @@ Serves the official **[`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwe
 | **KV cache pool (NVFP4 + FP8 indexer)** | **14.76M tokens** (**14.08×** full 1,048,576 context) |
 | **UMA headroom** | **~30 GiB free** per Spark |
 
-*(Single-stream / `c=2..4` measured at `T=0` with `bench_qwen4.py`; `c=16..22` high-concurrency A/B sweep and raw JSON logs in [`benchmarks/spec-decode-ab/`](benchmarks/spec-decode-ab/). Quality gauntlet `eval_quality.py`: Math 6/6, MMLU 4/4, coding PASS, tool-calling & all reasoning levels PASS, 0/8 false refusals, 0 loops.)*
+*(Single-stream / `c=2..4` measured at `T=0` with `bench_qwen4.py`; A/B sweeps and raw logs in [`benchmarks/spec-decode-ab/`](benchmarks/spec-decode-ab/) and [`benchmarks/hc-skinny-ab/`](benchmarks/hc-skinny-ab/). Quality gauntlet `eval_quality.py`: Math 6/6, MMLU 4/4, coding PASS, tool-calling & all reasoning levels PASS, 0/8 false refusals, 0 loops.)*
 
 ## Why It's Fast
 
