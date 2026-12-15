@@ -1,0 +1,68 @@
+{
+  "label": "run",
+  "model": "qwen-4",
+  "url": "http://127.0.0.1:30000",
+  "c1_nothink": {
+    "median_tps": 200.83,
+    "runs": [
+      206.73,
+      194.93
+    ],
+    "ttft_s": 0.071,
+    "accept": 0.0,
+    "ms_step": 0.0
+  },
+  "c1_think": {
+    "median_tps": 183.0,
+    "runs": [
+      201.5,
+      164.5
+    ],
+    "ttft_s": 0.073,
+    "accept": 0.0,
+    "ms_step": 0.0,
+    "reasoning_len": 1992
+  },
+  "c2_nothink": {
+    "n": 2,
+    "total_tokens": 1024,
+    "wall_s": 3.717,
+    "agg_tps": 275.47,
+    "per_stream_median": 145.25,
+    "per_stream": [
+      148.23,
+      142.26
+    ]
+  },
+  "c4_nothink": {
+    "n": 4,
+    "total_tokens": 2048,
+    "wall_s": 5.198,
+    "agg_tps": 394.0,
+    "per_stream_median": 105.39,
+    "per_stream": [
+      100.76,
+      103.85,
+      109.34,
+      106.94
+    ]
+  },
+  "long_cold": {
+    "prompt_tokens": 42180,
+    "ttft_s": 8.363,
+    "prefill_tps": 5043.6,
+    "decode_tps": 217.81,
+    "needle_ok": true
+  },
+  "long_warm": [
+    {
+      "ttft_s": 0.11,
+      "decode_tps": 191.38
+    },
+    {
+      "ttft_s": 0.131,
+      "decode_tps": 264.15
+    }
+  ],
+  "tool_call_ok": true
+}

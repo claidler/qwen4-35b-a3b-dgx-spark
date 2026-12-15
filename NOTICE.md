@@ -2,6 +2,15 @@
 
 This repository is licensed under the Apache License 2.0 (`LICENSE`).
 
+## SGLang
+
+`sglang/overlay/` contains modified and backported files derived from [SGLang](https://github.com/sgl-project/sglang) (Apache-2.0, copyright the SGLang contributors), targeting `lmsysorg/sglang:qwen4` (`sglang 0.5.24.dev1`):
+
+- `sglang/overlay/b12x_roce_all_reduce.py` & `sglang/overlay/parallel_state.py`: **modified**. Wires RoCEnante (`b12x.comm.roce`, Apache-2.0) one-shot RoCE all-reduce (≤ 2 MB) and all-gather (≤ 32 MB via `SGLANG_ROCE_ALLGATHER_MAX_SIZE`) into SGLang's TP `GroupCoordinator`.
+- `sglang/overlay/qwen4_exp_overrides.py`: **modified**. Allows `--kv-cache-dtype fp4_e4m3_block16` alongside `--speculative-draft-kv-cache-dtype bf16` for DFlash2.
+- `sglang/overlay/online_qwen4_quant.py` & `sglang/overlay/fp8.py`: **added / modified**. Load-time online W4A16 NVFP4 Marlin quantization for Qwen4-35B-A3B BF16 trunk linears, FP8 MoE experts, `ParallelLMHead`, and `DFlash2DraftModel` (`fc`, `o_proj`, `gate_up_proj`, `down_proj`).
+- `sglang/overlay/sm121/`: **backported & modified** from upstream SGLang `qwen4` SM120 PRs (`#55370`–`#58047`, Apache-2.0). Unlocks compute capability `(12, 1)` (GB10) gates for `hc_boundary_sm120`, `hc_mix_sm120`, `sm120_pdl_gemv`, `qsa_fp4_sparse_decode`, and `fused_sigmoid_gating_recurrent` (keeping `_resolve_trtllm_sparse_decode` gated off on SM121); generalizes `nvfp4_moe_lowm_sm120` (`kInter=256`) and `sparse_gqa_prefill_sm120` (`kKvHeads=1, kQueryHeads=8`) to `TP=2`; and adds batch-size-adaptive uniform DFlash2 draft+target verify width (`SGLANG_DFLASH_DYNAMIC_VERIFY`) across `decode_cuda_graph_runner.py`, `dflash_worker_v2.py`, `dflash.py`, and `hybrid_linear_attn_backend.py`.
+
 ## vLLM
 
 `overlay/` and `patches/` contain modified files derived from [vLLM](https://github.com/vllm-project/vllm) (Apache-2.0, copyright the vLLM contributors), targeting `vllm/vllm-openai:qwen4` (`vllm 0.1.dev26393+gf247de72b`, manifest digest `sha256:63a160daa7b2c7eac713d2097c6d84d52d4ccf9a935788acdd610a563d39d286`):
