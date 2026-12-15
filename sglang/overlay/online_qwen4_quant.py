@@ -26,7 +26,6 @@ from sglang.srt.layers.moe.utils import MoeRunnerBackend
 from sglang.srt.layers.quantization.fp8_utils import block_quant_dequant
 from sglang.srt.layers.quantization.marlin_utils_fp4 import (
     apply_fp4_marlin_linear,
-    prepare_moe_mxfp4_layer_for_marlin,
     prepare_moe_nvfp4_layer_for_marlin,
     prepare_nvfp4_layer_for_marlin,
 )
@@ -72,35 +71,6 @@ def should_quantize_moe_nvfp4(prefix: str) -> bool:
     if "visual" in prefix:
         return False
     return True
-
-
-def get_moe_quant_format() -> str:
-    return os.environ.get("SGLANG_QWEN4_MOE_QUANT", "nvfp4").strip().lower()
-
-
-def _quantize_2d_mxfp4(w: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-    """Quantize [N, K] BF16/FP16 tensor -> (uint8[N, K//2], float8_e8m0fnu[N, K//32])."""
-    N, K = w.shape
-    x = w.float().view(N, K // 32, 32)
-    amax = x.abs().amax(dim=-1, keepdim=True)
-    exp = torch.ceil(torch.log2(torch.clamp(amax / 6.0, min=2.0**-127)))
-    exp = torch.clamp(exp, -127.0, 127.0)
-    scale_u8 = (exp.squeeze(-1) + 127.0).to(torch.uint8)
-    y = x * torch.exp2(-exp)
-    ay = y.abs()
-    code = (
-        (ay > 0.25).to(torch.uint8)
-        + (ay > 0.75).to(torch.uint8)
-        + (ay > 1.25).to(torch.uint8)
-        + (ay > 1.75).to(torch.uint8)
-        + (ay > 2.50).to(torch.uint8)
-        + (ay > 3.50).to(torch.uint8)
-        + (ay > 5.00).to(torch.uint8)
-    )
-    sign = (y < 0).to(torch.uint8) << 3
-    q4 = (sign | code).view(N, K // 2, 2)
-    packed = q4[..., 0] | (q4[..., 1] << 4)
-    return packed.contiguous(), scale_u8.view(torch.float8_e8m0fnu).contiguous()
 
 
 def should_quantize_lm_head_nvfp4() -> bool:
@@ -341,71 +311,16 @@ class OnlineNvFp4MarlinMoEMethod:
             del w_bf16, q_e, s_e, g_e
         return q_out, s_out, g_out
 
-    def _convert_fp8_bank_to_mxfp4(
-        self,
-        w_fp8: torch.Tensor,
-        s_inv: torch.Tensor,
-        block_size: list[int],
-        out_dtype: torch.dtype,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        E, N, K = w_fp8.shape
-        device = w_fp8.device
-        q_out = torch.empty((E, N, K // 2), dtype=torch.uint8, device=device)
-        s_out = torch.empty(
-            (E, N, K // 32), dtype=torch.float8_e8m0fnu, device=device
-        )
-        for e in range(E):
-            w_bf16 = block_quant_dequant(
-                w_fp8[e], s_inv[e], block_size, out_dtype
-            )
-            q_e, s_e = _quantize_2d_mxfp4(w_bf16)
-            q_out[e].copy_(q_e)
-            s_out[e].copy_(s_e)
-            del w_bf16, q_e, s_e
-        return q_out, s_out
-
     def process_weights_after_loading(self, layer: Module) -> None:
         block_w13 = self._fp8.weight_block_size
         block_w2 = self._fp8.w2_weight_block_size or block_w13
         assert block_w13 is not None, "OnlineNvFp4MarlinMoEMethod requires block-FP8 weights"
         param_dtype = getattr(layer, "params_dtype", self._params_dtype)
-        use_mxfp4 = get_moe_quant_format() == "mxfp4"
 
         log_info_on_rank0(
             logger,
-            f"Online-quantizing FP8 MoE experts -> {'MXFP4' if use_mxfp4 else 'NVFP4'} Marlin ({self.prefix}, E={layer.w13_weight.shape[0]})...",
+            f"Online-quantizing FP8 MoE experts -> NVFP4 Marlin ({self.prefix}, E={layer.w13_weight.shape[0]})...",
         )
-
-        if use_mxfp4:
-            w13_q, w13_s = self._convert_fp8_bank_to_mxfp4(
-                layer.w13_weight.data,
-                layer.w13_weight_scale_inv.data,
-                list(block_w13),
-                param_dtype,
-            )
-            del layer.w13_weight
-            del layer.w13_weight_scale_inv
-            layer.w13_weight = torch.nn.Parameter(w13_q, requires_grad=False)
-            layer.w13_weight_scale = torch.nn.Parameter(w13_s, requires_grad=False)
-
-            w2_q, w2_s = self._convert_fp8_bank_to_mxfp4(
-                layer.w2_weight.data,
-                layer.w2_weight_scale_inv.data,
-                list(block_w2),
-                param_dtype,
-            )
-            del layer.w2_weight
-            del layer.w2_weight_scale_inv
-            layer.w2_weight = torch.nn.Parameter(w2_q, requires_grad=False)
-            layer.w2_weight_scale = torch.nn.Parameter(w2_s, requires_grad=False)
-
-            layer.params_dtype = param_dtype
-            layer.moe_runner_config = self.moe_runner_config
-            if not hasattr(layer, "intermediate_size_per_partition"):
-                num_shards = 2 if self.moe_runner_config.is_gated else 1
-                layer.intermediate_size_per_partition = w13_q.shape[1] // num_shards
-            prepare_moe_mxfp4_layer_for_marlin(layer)
-            return
 
         w13_q, w13_s, w13_g = self._convert_fp8_bank_to_nvfp4(
             layer.w13_weight.data,
@@ -459,8 +374,8 @@ class OnlineNvFp4MarlinMoEMethod:
             w2_g_idx_sort_indices=None,
             weight_bits=4,
             is_k_full=True,
-            w13_global_scale=getattr(layer, "w13_weight_scale_2", None),
-            w2_global_scale=getattr(layer, "w2_weight_scale_2", None),
+            w13_global_scale=layer.w13_weight_scale_2,
+            w2_global_scale=layer.w2_weight_scale_2,
             w13_bias=getattr(layer, "w13_bias", None),
             w2_bias=getattr(layer, "w2_bias", None),
             expert_map=expert_map,

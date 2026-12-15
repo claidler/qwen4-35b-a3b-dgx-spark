@@ -35,24 +35,24 @@ Model: `Qwen/Qwen4-35B-A3B-FP8` (default) or `slugger2333/Qwen4-35B-A3B-FP8-Abli
 
 > **Note on `ab_spec_bench.py` `c=4`/`c=8`:** SGLang's Qwen4 chat template places `"Reasoning effort is set to off/medium."` at token 9, so `ab_spec_bench.py`'s `reasoning_effort="none"` warmup does not warm the `medium` system prefix until after `c=8` (whereas vLLM's template only differs at the prompt suffix). The **True-Warm** columns show apples-to-apples cached-prefix `c=4..22` with matching `reasoning_effort="medium"`.
 
-| Metric | `vllm_A` (4bit + dyn 5→3→2 + RoCEnante) | `sglang_B0` (stock + RoCEnante) | `sglang_B12` (dyn `6→4→3`, serial draft) | `sglang_B14` (+shared-KV draft + MXFP4 MoE) | **`sglang_B15`** (default: +shared-KV draft + NVFP4 MoE) | **B15 True-Warm** (matching prefix) |
-|---|---:|---:|---:|---:|---:|---:|
-| `c=1` no-think (`bench_qwen4`) | **226.6** | 124.1 | 189.8 | **200.7** | **199.2** (pk 203.2) | — |
-| `c=1` think (`bench_qwen4`) | 163.7 | 130.2 | 200.4 | 164.4 | **217.2** (pk **219.8**, **+32.7%**) | — |
-| `c=1` code (`ab_spec_bench`) | **203.3** | 121.0 | **198.9** | 169.8 | **194.6** (pk **201.1**) | — |
-| `c=1` prose (`ab_spec_bench`) | 144.5 | 85.6 | 134.9 | 137.3 | **152.9** (pk **155.9**, **+5.8%**) | — |
-| `c=2` no-think agg | **324.5** | 198.8 | 260.8 | **292.1** | **286.1** | — |
-| `c=4` no-think agg | **489.3** | 316.2 | 410.7 | **442.9** | 419.0 | — |
-| `long-cold` 42.2K prefill | **7,517 p/s** (5.61s) | 5,586 | 5,245 | 5,308 | 5,229 (8.07s) | — |
-| `long-cold` 42.2K decode | 216.9 | 123.2 | 191.7 | **237.7** | **215.9** | — |
-| `long-warm` t2 TTFT / decode | 0.119s / 186.9 | 7.273s / 114.2 | **0.113s** / 183.3 | **0.114s / 208.1** | **0.115s / 192.8** | — |
-| `long-warm` t3 TTFT / decode | 0.142s / 258.6 | 3.454s / 139.1 | **0.132s** / 215.7 | **0.132s** / 175.1 | **0.134s** / 240.0 | — |
-| `c=4` realistic (`T=0.7`) | 276.0 (p95 0.54s) | 131.6 | 188.5 (cold split) | 193.2 (`B14` warm **327.0**) | 205.3 (cold split) | **318.6** (p95 **0.16s**, **+15.4%**) |
-| `c=8` realistic (`T=0.7`) | 470.5 (p95 0.26s) | 197.6 | 278.2 (cold split) | 283.9 (`B14` warm **472.4**) | 279.4 (cold split) | **450.9** (p95 **0.21s**) |
-| `c=16` realistic (`T=0.7`) | **679.3** (p95 0.33s) | 347.2 | 584.8 | 635.0 (`B14` warm **665.2**) | 614.2 | **651.4** (p95 0.35s) |
-| `c=22` realistic (`T=0.7`) | **836.6** (p95 0.44s) | 388.6 | 666.7 | 690.0 (`B14` warm 745.9) | **710.3** | **747.1** (pk **913.5**, p95 **0.42s**) |
-| KV pool / UMA headroom | ~1.3M / ~22 GiB | — | 5.78M / 21 GiB | 5.81M / 21 GiB | **5.76M / 21–24 GiB** | — |
-| Quality (`eval_quality.py`) | 6/6, 4/4, PASS | — | 6/6, 4/4, PASS | 6/6, 4/4, PASS | **6/6, 4/4, PASS (0/16 ref/loop)** | — |
+| Metric | `vllm_A` (4bit + dyn 5→3→2 + RoCEnante) | `sglang_B0` (stock + RoCEnante) | `sglang_B12` (dyn `6→4→3`, serial draft) | **`sglang_B15`** (all-NVFP4 + shared-KV draft) | **B15 True-Warm** (matching prefix) |
+|---|---:|---:|---:|---:|---:|
+| `c=1` no-think (`bench_qwen4`) | **226.6** | 124.1 | 189.8 | **199.2** (pk 203.2) | — |
+| `c=1` think (`bench_qwen4`) | 163.7 | 130.2 | 200.4 | **217.2** (pk **219.8**, **+32.7%**) | — |
+| `c=1` code (`ab_spec_bench`) | **203.3** | 121.0 | **198.9** | **194.6** (pk **201.1**) | — |
+| `c=1` prose (`ab_spec_bench`) | 144.5 | 85.6 | 134.9 | **152.9** (pk **155.9**, **+5.8%**) | — |
+| `c=2` no-think agg | **324.5** | 198.8 | 260.8 | **286.1** | — |
+| `c=4` no-think agg | **489.3** | 316.2 | 410.7 | **419.0** | — |
+| `long-cold` 42.2K prefill | **7,517 p/s** (5.61s) | 5,586 | 5,245 | 5,229 (8.07s) | — |
+| `long-cold` 42.2K decode | 216.9 | 123.2 | 191.7 | **215.9** | — |
+| `long-warm` t2 TTFT / decode | 0.119s / 186.9 | 7.273s / 114.2 | **0.113s** / 183.3 | **0.115s / 192.8** | — |
+| `long-warm` t3 TTFT / decode | 0.142s / 258.6 | 3.454s / 139.1 | **0.132s** / 215.7 | **0.134s** / 240.0 | — |
+| `c=4` realistic (`T=0.7`) | 276.0 (p95 0.54s) | 131.6 | 188.5 (cold split) | 205.3 (cold split) | **318.6** (p95 **0.16s**, **+15.4%**) |
+| `c=8` realistic (`T=0.7`) | **470.5** (p95 0.26s) | 197.6 | 278.2 (cold split) | 279.4 (cold split) | **450.9** (p95 **0.21s**) |
+| `c=16` realistic (`T=0.7`) | **679.3** (p95 0.33s) | 347.2 | 584.8 | 614.2 | **651.4** (p95 0.35s) |
+| `c=22` realistic (`T=0.7`) | **836.6** (p95 0.44s) | 388.6 | 666.7 | **710.3** | **747.1** (pk **913.5**, p95 **0.42s**) |
+| KV pool / UMA headroom | ~1.3M / ~22 GiB | — | 5.78M / 21 GiB | **5.81M / 25 GiB head, 21 GiB worker** | — |
+| Quality (`eval_quality.py`) | 6/6, 4/4, PASS | — | 6/6, 4/4, PASS | **6/6, 4/4, PASS (0/16 ref/loop)** | — |
 
 ## Usage
 

@@ -39,8 +39,7 @@ LINEAR_PREFILL="${LINEAR_PREFILL:-flashinfer}"
 LINEAR_DECODE="${LINEAR_DECODE:-flashinfer}"
 ROCE_ALLREDUCE="${ROCE_ALLREDUCE:-1}"             # RoCEnante b12x one-shot RoCE all-reduce + all-gather
 ROCE_ALLGATHER_MAX_SIZE="${ROCE_ALLGATHER_MAX_SIZE:-32MB}" # keep RoCEnante active up to bs=32 x vlen=4 vocab shard (31.8MB)
-ONLINE_QUANT="${ONLINE_QUANT:-4bit}"              # lossless | fp8exp | 4bit (W4A16 NVFP4 trunk + NVFP4/MXFP4 experts)
-MOE_QUANT="${MOE_QUANT:-nvfp4}"                   # nvfp4 (default: highest spec accept + c=1..22) | mxfp4
+ONLINE_QUANT="${ONLINE_QUANT:-4bit}"              # lossless | fp8exp | 4bit (W4A16 NVFP4 Marlin trunk + experts)
 SM121_STACK="${SM121_STACK:-1}"                   # 1 = mount 12-PR SM121-unlocked SGLang stack
 LM_HEAD_QUANT="${LM_HEAD_QUANT:-nvfp4}"           # nvfp4 | none (load-time W4A16 NVFP4 Marlin lm_head)
 DRAFT_QUANT="${DRAFT_QUANT:-nvfp4}"               # nvfp4 | "" (load-time W4A16 NVFP4 Marlin DFlash2 layers + fc)
@@ -269,7 +268,6 @@ done; [ -n "$best" ] && echo "$best"; true'
             -e "SGLANG_ENABLE_ROCE_ALLREDUCE=$ROCE_ALLREDUCE"
             -e "SGLANG_ROCE_ALLGATHER_MAX_SIZE=$ROCE_ALLGATHER_MAX_SIZE"
             -e "SGLANG_QWEN4_ONLINE_QUANT=$ONLINE_QUANT"
-            -e "SGLANG_QWEN4_MOE_QUANT=$MOE_QUANT"
             -e "SGLANG_QWEN4_LM_HEAD_QUANT=$LM_HEAD_QUANT"
             -e "SGLANG_QWEN4_DRAFT_QUANT=$DRAFT_QUANT"
             -e "SGLANG_DFLASH_DRAFT_HEAD=${DFLASH_DRAFT_HEAD:-}"

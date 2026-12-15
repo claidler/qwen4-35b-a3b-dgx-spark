@@ -20,10 +20,10 @@ Measured back-to-back on the same 2× DGX Spark cluster (`salt=sglang-ab-v1`, ra
 | **`c=1` coding (`ab_spec_bench`)** | **194.6 tok/s** (pk **201.1**) | **203.3 tok/s** | Effectively tied |
 | **`c=1` no-think (`bench_qwen4`)** | 199.2 tok/s (pk 203.2) | **226.6 tok/s** | vLLM +13% |
 | **`c=4` realistic (`T=0.7`, warm)** | **318.6 tok/s** (`p95 0.16s`) | 276.0 tok/s (`p95 0.54s`) | **SGLang +15.4%, 3.4× lower TTFT** |
-| **`c=8` realistic (`T=0.7`, warm)** | 450.9 tok/s *(B14 MXFP4: **472.4**, `p95 0.21s`)* | **470.5 tok/s** (`p95 0.26s`) | Tied tok/s, **SGLang lower TTFT** |
-| **`c=16` realistic (`T=0.7`, warm)** | 651.4 tok/s *(B14 MXFP4: **665.2**, `p95 0.34s`)* | **679.3 tok/s** (`p95 0.33s`) | Within 2–4% |
+| **`c=8` realistic (`T=0.7`, warm)** | **450.9 tok/s** (`p95 0.21s`) | **470.5 tok/s** (`p95 0.26s`) | Within 4%, **SGLang lower TTFT** |
+| **`c=16` realistic (`T=0.7`, warm)** | **651.4 tok/s** (`p95 0.35s`) | **679.3 tok/s** (`p95 0.33s`) | Within 4% |
 | **`c=22` realistic (`T=0.7`, warm)** | **747.1 tok/s** (pk **913.5**, `p95 0.42s`) | **836.6 tok/s** (`p95 0.44s`) | vLLM +10.7%, **SGLang lower TTFT** |
-| **42K `long-cold` decode** | **215.9 tok/s** *(B14: **237.7**)* | **216.9 tok/s** | Tied (B14 +9.6%) |
+| **42K `long-cold` decode** | **215.9 tok/s** | **216.9 tok/s** | Tied |
 | **42K `long-warm` t2 TTFT / decode** | **0.115s / 192.8 tok/s** | 0.119s / 186.9 tok/s | **SGLang wins both** |
 | **42K `long-warm` t3 TTFT / decode** | **0.134s** / 240.0 tok/s | 0.142s / **258.6 tok/s** | **SGLang lower TTFT** |
 | **42K `long-cold` prefill** | 5,229 p/s (`8.07s`) | **7,517 p/s** (`5.61s`) | vLLM +44% cold prefill |
@@ -113,7 +113,7 @@ python3 benchmarks/sglang-ab/ab_spec_bench.py --url http://127.0.0.1:8000 --mode
 | Flag / Env Var | Default | Description |
 |---|---|---|
 | `--official` / `--abliterated` | `--official` | Select `Qwen/Qwen4-35B-A3B-FP8` or `slugger2333/Qwen4-35B-A3B-FP8-Abliterated` |
-| `--4bit` / `--fp8exp` / `--lossless` | `--4bit` | Online W4A16 NVFP4 Marlin quantization mode (`ONLINE_QUANT=...`, `MOE_QUANT=nvfp4\|mxfp4`) |
+| `--4bit` / `--fp8exp` / `--lossless` | `--4bit` | Online W4A16 NVFP4 Marlin quantization mode (`ONLINE_QUANT=...`, all-NVFP4 trunk + experts) |
 | `SM121_STACK` | `1` | Mount the 12-PR SM121-unlocked SGLang kernel & runtime stack + grouped-head split-KV draft attention |
 | `LM_HEAD_QUANT` / `DRAFT_QUANT` | `nvfp4` / `nvfp4` | Load-time W4A16 NVFP4 Marlin `ParallelLMHead` and `DFlash2DraftModel` |
 | `DRAFT_ATTN_BACKEND` | `triton` | Zero-sync draft attention (`needs_cpu_seq_lens=False`, hides Python overhead) |
