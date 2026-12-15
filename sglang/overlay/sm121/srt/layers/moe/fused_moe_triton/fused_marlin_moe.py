@@ -318,6 +318,15 @@ def fused_marlin_moe(
     for block_size_m in [8, 16, 32, 48, 64]:
         if M * topk / E / block_size_m < 0.9:
             break
+    if (
+        is_nvfp4_marlin
+        and block_size_m == 8
+        and M >= 56
+        and E == 256
+        and N == 256
+        and K == 2048
+    ):
+        block_size_m = 16
 
     if global_num_experts == -1:
         global_num_experts = E
@@ -485,7 +494,9 @@ def fused_marlin_moe(
     if output is None:
         output = hidden_states if inplace else torch.empty_like(hidden_states)
 
-    if is_mxfp4_marlin:
+    if is_mxfp4_marlin or (
+        is_nvfp4_marlin and routed_scaling_factor in (None, 1.0)
+    ):
         # Top-k weights (incl. routed scaling) are already applied above via
         # mul_topk_weights, so this is a plain sum over the topk dim. The JIT
         # vectorized pass (~1.5us at decode shapes) beats sgl_kernel's

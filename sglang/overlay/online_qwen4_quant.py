@@ -38,6 +38,98 @@ from sglang.srt.layers.quantization.unquant import (
 )
 from sglang.srt.utils import log_info_on_rank0
 
+_HUMMING_LOCKS: dict[torch.device, torch.Tensor] = {}
+_HUMMING_DENSE_COMPUTE_CONFIG = '{"use_f16_accum": false, "gemm_type": "dense"}'
+
+
+def get_dense_nvfp4_backend() -> str:
+    return os.environ.get("SGLANG_QWEN4_DENSE_BACKEND", "humming").strip().lower()
+
+
+def _can_use_humming_dense(n: int, k: int, device: torch.device) -> bool:
+    if get_dense_nvfp4_backend() != "humming":
+        return False
+    if device.type != "cuda" or n % 64 != 0 or k % 64 != 0:
+        return False
+    try:
+        cap = torch.cuda.get_device_capability(device)
+        if cap[0] < 12:
+            return False
+        import humming  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def _get_humming_locks(device: torch.device) -> torch.Tensor:
+    locks = _HUMMING_LOCKS.get(device)
+    if locks is None:
+        sm = torch.cuda.get_device_properties(device).multi_processor_count
+        locks = torch.zeros(max(4096, sm * 16), dtype=torch.int32, device=device)
+        _HUMMING_LOCKS[device] = locks
+    return locks
+
+
+def _prepare_nvfp4_layer_for_humming(
+    layer: Module,
+    qweight: torch.Tensor,
+    scales: torch.Tensor,
+    scale_2: torch.Tensor,
+    orig_n: int,
+    orig_k: int,
+    orig_dtype: torch.dtype,
+) -> None:
+    from humming.layer import HummingLayerMethod
+    from humming.schema.modelopt import ModeloptNvfp4WeightSchema
+
+    h_wschema = ModeloptNvfp4WeightSchema().to_humming_schema(orig_dtype)
+    layer.weight = torch.nn.Parameter(
+        qweight.contiguous().view(torch.int32), requires_grad=False
+    )
+    layer.weight_scale = torch.nn.Parameter(scales.contiguous(), requires_grad=False)
+    layer.weight_scale_2 = torch.nn.Parameter(
+        scale_2.reshape(1).to(torch.float32), requires_grad=False
+    )
+    layer._humming_meta = HummingLayerMethod.prepare_layer_meta(
+        layer,
+        shape_n=orig_n,
+        shape_k=orig_k,
+        weight_schema=h_wschema,
+        input_schema=None,
+        torch_dtype=orig_dtype,
+    )
+    HummingLayerMethod.transform_humming_layer(layer)
+    layer._humming_locks = _get_humming_locks(layer.weight.device)
+    layer.output_size_per_partition = orig_n
+    layer.input_size_per_partition = orig_k
+    layer.params_dtype = orig_dtype
+
+
+def _apply_humming_nvfp4_linear(
+    layer: Module,
+    x: torch.Tensor,
+    bias: Optional[torch.Tensor] = None,
+) -> torch.Tensor:
+    from humming.forward import humming_forward
+
+    orig_shape = x.shape
+    x2d = x.reshape(-1, orig_shape[-1])
+    if x2d.shape[0] == 0:
+        return x.new_empty((*orig_shape[:-1], layer.output_size_per_partition))
+    if not x2d.is_contiguous():
+        x2d = x2d.contiguous()
+    out = humming_forward(
+        layer._humming_meta,
+        x2d,
+        layer.weight,
+        layer.weight_scale,
+        weight_scale_2=layer.weight_scale_2,
+        bias=bias,
+        locks=layer._humming_locks,
+        compute_config=_HUMMING_DENSE_COMPUTE_CONFIG,
+    )
+    return out.view(*orig_shape[:-1], out.shape[-1])
+
 if TYPE_CHECKING:
     from sglang.srt.layers.moe.token_dispatcher import CombineInput, DispatchOutput
     from sglang.srt.layers.moe.utils import RoutingMethodType
@@ -113,6 +205,7 @@ class OnlineNvFp4MarlinLmHeadMethod(UnquantizedEmbeddingMethod):
     def __init__(self) -> None:
         super().__init__()
         self._quantized = False
+        self._backend = "marlin"
 
     def process_weights_after_loading(self, layer: Module) -> None:
         w = layer.weight.data
@@ -127,22 +220,30 @@ class OnlineNvFp4MarlinLmHeadMethod(UnquantizedEmbeddingMethod):
 
         orig_dtype = w.dtype
         orig_n, orig_k = w.shape
+        device = w.device
         qweight, scales, scale_2 = _quantize_2d_nvfp4(w)
-        layer.weight = torch.nn.Parameter(qweight, requires_grad=False)
-        layer.weight_scale = torch.nn.Parameter(scales, requires_grad=False)
-        layer.weight_global_scale = torch.nn.Parameter(
-            scale_2.reshape(()).to(torch.float32), requires_grad=False
-        )
         del w
-        layer.output_size_per_partition = orig_n
-        layer.input_size_per_partition = orig_k
-        layer.params_dtype = orig_dtype
-        layer.quant_config = _DummyNvFp4QuantConfig()
-        prepare_nvfp4_layer_for_marlin(layer)
+        if _can_use_humming_dense(orig_n, orig_k, device):
+            _prepare_nvfp4_layer_for_humming(
+                layer, qweight, scales, scale_2, orig_n, orig_k, orig_dtype
+            )
+            self._backend = "humming"
+        else:
+            layer.weight = torch.nn.Parameter(qweight, requires_grad=False)
+            layer.weight_scale = torch.nn.Parameter(scales, requires_grad=False)
+            layer.weight_global_scale = torch.nn.Parameter(
+                scale_2.reshape(()).to(torch.float32), requires_grad=False
+            )
+            layer.output_size_per_partition = orig_n
+            layer.input_size_per_partition = orig_k
+            layer.params_dtype = orig_dtype
+            layer.quant_config = _DummyNvFp4QuantConfig()
+            prepare_nvfp4_layer_for_marlin(layer)
+            self._backend = "marlin"
         self._quantized = True
         log_info_on_rank0(
             logger,
-            f"Online NVFP4 Marlin lm_head quantized at load: ({orig_n}, {orig_k})",
+            f"Online NVFP4 ({self._backend}) lm_head quantized at load: ({orig_n}, {orig_k})",
         )
 
     def apply(
@@ -153,6 +254,8 @@ class OnlineNvFp4MarlinLmHeadMethod(UnquantizedEmbeddingMethod):
     ) -> torch.Tensor:
         if not self._quantized:
             return torch.matmul(x, layer.weight.T)
+        if self._backend == "humming":
+            return _apply_humming_nvfp4_linear(layer, x, bias=bias)
         return apply_fp4_marlin_linear(
             input=x,
             weight=layer.weight,
@@ -185,6 +288,7 @@ class OnlineNvFp4MarlinLinearMethod(UnquantizedLinearMethod):
         super().__init__()
         self.prefix = prefix
         self._quantized = False
+        self._backend = "marlin"
 
     def process_weights_after_loading(self, layer: Module) -> None:
         global _QUANTIZED_LINEAR_COUNT
@@ -200,25 +304,33 @@ class OnlineNvFp4MarlinLinearMethod(UnquantizedLinearMethod):
 
         orig_dtype = w.dtype
         orig_n, orig_k = w.shape
+        device = w.device
         qweight, scales, scale_2 = _quantize_2d_nvfp4(w)
         # Drop BF16 weight immediately to keep UMA peak low
-        layer.weight = torch.nn.Parameter(qweight, requires_grad=False)
-        layer.weight_scale = torch.nn.Parameter(scales, requires_grad=False)
-        layer.weight_global_scale = torch.nn.Parameter(
-            scale_2.reshape(()).to(torch.float32), requires_grad=False
-        )
         del w
-        layer.output_size_per_partition = orig_n
-        layer.input_size_per_partition = orig_k
-        layer.params_dtype = orig_dtype
-        layer.quant_config = _DummyNvFp4QuantConfig()
-        prepare_nvfp4_layer_for_marlin(layer)
+        if _can_use_humming_dense(orig_n, orig_k, device):
+            _prepare_nvfp4_layer_for_humming(
+                layer, qweight, scales, scale_2, orig_n, orig_k, orig_dtype
+            )
+            self._backend = "humming"
+        else:
+            layer.weight = torch.nn.Parameter(qweight, requires_grad=False)
+            layer.weight_scale = torch.nn.Parameter(scales, requires_grad=False)
+            layer.weight_global_scale = torch.nn.Parameter(
+                scale_2.reshape(()).to(torch.float32), requires_grad=False
+            )
+            layer.output_size_per_partition = orig_n
+            layer.input_size_per_partition = orig_k
+            layer.params_dtype = orig_dtype
+            layer.quant_config = _DummyNvFp4QuantConfig()
+            prepare_nvfp4_layer_for_marlin(layer)
+            self._backend = "marlin"
         self._quantized = True
         _QUANTIZED_LINEAR_COUNT += 1
         if _QUANTIZED_LINEAR_COUNT in (1, 10, 50, 100, 150, 171, 186, 200) or self.prefix == "draft.fc":
             log_info_on_rank0(
                 logger,
-                f"Online NVFP4 Marlin linear count={_QUANTIZED_LINEAR_COUNT} (latest: {self.prefix})",
+                f"Online NVFP4 ({self._backend}) linear count={_QUANTIZED_LINEAR_COUNT} (latest: {self.prefix})",
             )
 
     def apply(
@@ -229,6 +341,8 @@ class OnlineNvFp4MarlinLinearMethod(UnquantizedLinearMethod):
     ) -> torch.Tensor:
         if not self._quantized:
             return super().apply(layer, x, bias=bias)
+        if self._backend == "humming":
+            return _apply_humming_nvfp4_linear(layer, x, bias=bias)
         return apply_fp4_marlin_linear(
             input=x,
             weight=layer.weight,

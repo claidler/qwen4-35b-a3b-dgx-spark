@@ -39,10 +39,13 @@ LINEAR_PREFILL="${LINEAR_PREFILL:-flashinfer}"
 LINEAR_DECODE="${LINEAR_DECODE:-flashinfer}"
 ROCE_ALLREDUCE="${ROCE_ALLREDUCE:-1}"             # RoCEnante b12x one-shot RoCE all-reduce + all-gather
 ROCE_ALLGATHER_MAX_SIZE="${ROCE_ALLGATHER_MAX_SIZE:-32MB}" # keep RoCEnante active up to bs=32 x vlen=4 vocab shard (31.8MB)
-ONLINE_QUANT="${ONLINE_QUANT:-4bit}"              # lossless | fp8exp | 4bit (W4A16 NVFP4 Marlin trunk + experts)
+ONLINE_QUANT="${ONLINE_QUANT:-4bit}"              # lossless | fp8exp | 4bit (all-NVFP4 trunk + experts)
+DENSE_BACKEND="${DENSE_BACKEND:-humming}"         # humming (SM121 PDL+Stream-K W4A16) | marlin
 SM121_STACK="${SM121_STACK:-1}"                   # 1 = mount 12-PR SM121-unlocked SGLang stack
-LM_HEAD_QUANT="${LM_HEAD_QUANT:-nvfp4}"           # nvfp4 | none (load-time W4A16 NVFP4 Marlin lm_head)
-DRAFT_QUANT="${DRAFT_QUANT:-nvfp4}"               # nvfp4 | "" (load-time W4A16 NVFP4 Marlin DFlash2 layers + fc)
+LM_HEAD_QUANT="${LM_HEAD_QUANT:-nvfp4}"           # nvfp4 | none (load-time W4A16 NVFP4 lm_head)
+DRAFT_QUANT="${DRAFT_QUANT:-nvfp4}"               # nvfp4 | "" (load-time W4A16 NVFP4 DFlash2 layers + fc)
+LINEAR_REPLAYSSM_SPEC="${LINEAR_REPLAYSSM_SPEC:-1}" # 1 = ReplaySSM circular ring for GDN spec-verify (eliminates intermediate state snapshots + scatter)
+MAMBA_SSM_DTYPE="${MAMBA_SSM_DTYPE:-bfloat16}"    # bfloat16 (2x less GDN state bandwidth; validated 100% on eval_quality + 42K needle)
 HYBRID_CKPT_LEVEL="${HYBRID_CKPT_LEVEL:-3}"       # 3 = checkpoint Mamba states along prompt (instant prefix hit)
 MAMBA_TRACK_INTERVAL="${MAMBA_TRACK_INTERVAL:-64}" # align with page_size=64 for 100% prefix hit on arbitrary len
 DFLASH_DYNAMIC_VERIFY="${DFLASH_DYNAMIC_VERIFY:-1-2:6,3-10:4,11-32:3}" # dynamic draft+target verify width by batch size (k=5->3->2)
@@ -268,6 +271,7 @@ done; [ -n "$best" ] && echo "$best"; true'
             -e "SGLANG_ENABLE_ROCE_ALLREDUCE=$ROCE_ALLREDUCE"
             -e "SGLANG_ROCE_ALLGATHER_MAX_SIZE=$ROCE_ALLGATHER_MAX_SIZE"
             -e "SGLANG_QWEN4_ONLINE_QUANT=$ONLINE_QUANT"
+            -e "SGLANG_QWEN4_DENSE_BACKEND=$DENSE_BACKEND"
             -e "SGLANG_QWEN4_LM_HEAD_QUANT=$LM_HEAD_QUANT"
             -e "SGLANG_QWEN4_DRAFT_QUANT=$DRAFT_QUANT"
             -e "SGLANG_DFLASH_DRAFT_HEAD=${DFLASH_DRAFT_HEAD:-}"
@@ -296,6 +300,13 @@ done; [ -n "$best" ] && echo "$best"; true'
             -e NCCL_MAX_NCHANNELS=4)
         [ -n "$gid" ] && a+=(-e "NCCL_IB_GID_INDEX=$gid")
 
+        local ssm_dtype="$MAMBA_SSM_DTYPE"
+        local lin_decode="$LINEAR_DECODE"
+        # FlashInfer GDN decode on SM100+ requires bfloat16; under DFlash2 spec
+        # decode, verify uses ReplaySSM-spec so triton decode has zero decode cost.
+        if [ "$ssm_dtype" = "float32" ] && [ "$lin_decode" = "flashinfer" ]; then
+            lin_decode="triton"
+        fi
         a+=("$IMAGE" python3 -m sglang.launch_server
             --model-path /models/qwen4
             --served-model-name "$SERVED"
@@ -312,8 +323,8 @@ done; [ -n "$best" ] && echo "$best"; true'
             --kv-cache-dtype "$KV_DTYPE"
             --qsa-indexer-dtype "$INDEXER_DTYPE"
             --linear-attn-prefill-backend "$LINEAR_PREFILL"
-            --linear-attn-decode-backend "$LINEAR_DECODE"
-            --mamba-ssm-dtype bfloat16
+            --linear-attn-decode-backend "$lin_decode"
+            --mamba-ssm-dtype "$ssm_dtype"
             --hybrid-cache-checkpoints-level "$HYBRID_CKPT_LEVEL"
             --mamba-track-interval "$MAMBA_TRACK_INTERVAL"
             --reasoning-parser qwen4
@@ -326,6 +337,7 @@ done; [ -n "$best" ] && echo "$best"; true'
             a+=(--ple-offload-embedding)
         fi
         [ "$MOE_BACKEND" != "auto" ] && a+=(--moe-runner-backend "$MOE_BACKEND")
+        [ "$LINEAR_REPLAYSSM_SPEC" = "1" ] && [ "$SPEC" != "none" ] && a+=(--enable-linear-replayssm-spec)
         [ -n "$ATTN_BACKEND" ] && a+=(--attention-backend "$ATTN_BACKEND")
         [ -n "$DRAFT_ATTN_BACKEND" ] && a+=(--speculative-draft-attention-backend "$DRAFT_ATTN_BACKEND")
         [ -n "$API_KEY" ] && a+=(--api-key "$API_KEY")
@@ -361,7 +373,7 @@ done; [ -n "$best" ] && echo "$best"; true'
     WORKER_CMD=$(build_tp2_cmd 1 "$WORKER_IC" "$WORKER_GID" "$WORKER_MODEL_DIR" "$WORKER_DFLASH_DIR" "$WORKER_DIR/overlay" "$WORKER_CACHE_DIR")
 
     t0=$(date +%s)
-    echo "Launching SGLang Qwen4 TP=2 (variant=$MODEL_VARIANT spec=$SPEC block=$DFLASH_BLOCK_SIZE quant=$ONLINE_QUANT sm121=$SM121_STACK roce=$ROCE_ALLREDUCE kv=$KV_DTYPE moe=$MOE_BACKEND) on $HOST_IP:$PORT..."
+    echo "Launching SGLang Qwen4 TP=2 (variant=$MODEL_VARIANT spec=$SPEC block=$DFLASH_BLOCK_SIZE quant=$ONLINE_QUANT dense=$DENSE_BACKEND replayssm_spec=$LINEAR_REPLAYSSM_SPEC sm121=$SM121_STACK roce=$ROCE_ALLREDUCE kv=$KV_DTYPE moe=$MOE_BACKEND) on $HOST_IP:$PORT..."
     ssh -o BatchMode=yes "$WORKER_TARGET" "$WORKER_CMD >/dev/null"
     bash -c "$HEAD_CMD >/dev/null"
 else
@@ -386,6 +398,12 @@ for i in $(seq 1 900); do
     if ! docker ps --format '{{.Names}}' | grep -qx "$CONTAINER"; then
         echo "ERROR: head container exited during boot!" >&2
         docker logs --tail 80 "$CONTAINER" >&2 || true
+        exit 1
+    fi
+    if [ "$(docker inspect --format '{{.RestartCount}}' "$CONTAINER" 2>/dev/null || echo 0)" -gt 0 ]; then
+        echo "ERROR: head container crash-looped during boot!" >&2
+        docker logs --tail 80 "$CONTAINER" >&2 || true
+        docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
         exit 1
     fi
     AUTH_HDR=()
