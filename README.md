@@ -4,7 +4,7 @@ High-throughput serving recipes for [Qwen4-35B-A3B-FP8](https://huggingface.co/Q
 
 Two fully tuned engines live side by side — **SGLang (`sglang/`) is the recommended default** for thinking-heavy, interactive, and long-context multi-turn serving; **vLLM (root `./start.sh`)** remains intact for maximum cold prefill and peak 16–22 stream saturation:
 
-- **Recommended — SGLang ([`sglang/`](sglang/README.md)):** `lmsysorg/sglang:qwen4` + 12-PR SM121-unlocked kernel stack + online W4A16 NVFP4 Marlin (target trunk, experts, `lm_head`, and DFlash2 drafter) + zero-sync Triton draft overlap + batch-size-adaptive draft+target DFlash2 width (`1-2:6,3-10:4,11-32:3`) + Mamba checkpointing (`--hybrid-cache-checkpoints-level 3 --mamba-track-interval 64`) + 32 MiB RoCEnante all-gather. **+22.4% faster thinking (`200.4 tok/s`), 3.4× lower `c=4` TTFT (`0.16s`), and 4.4× larger KV pool (`5.78M` tokens vs `~1.3M` in controlled A/B).**
+- **Recommended — SGLang ([`sglang/`](sglang/README.md)):** `lmsysorg/sglang:qwen4` + 12-PR SM121-unlocked kernel stack + online W4A16 NVFP4 Marlin (target trunk, experts, `lm_head`, and DFlash2 drafter) + zero-sync Triton draft overlap with grouped-head split-KV attention (`verify_shared_kv_fwd`, `8.5×` faster draft attention) + batch-size-adaptive draft+target DFlash2 width (`1-2:6,3-10:4,11-32:3`) + Mamba checkpointing (`--hybrid-cache-checkpoints-level 3 --mamba-track-interval 64`) + 32 MiB RoCEnante all-gather. **+32.7% faster thinking (`217.2 tok/s`), +5.8% faster prose (`152.9 tok/s`), +15.4% faster `c=4` (`318.6 tok/s`, 3.4× lower TTFT), faster warm TTFT everywhere, and 5.76M KV slots.**
 - **Alternative — vLLM (root `./start.sh`):** `vllm/vllm-openai:qwen4` + load-time `dflash2-4bit` + SM121 JIT FlashInfer NVFP4 KV cache + fused SM121 HyperConnection `up+gate+mix` + GB10 skinny BF16 GEMM plans + RoCEnante. Faster cold 42K prefill (`7,517` vs `5,245 p/s`) and peak `c=22` saturation (`836.6` vs `735.3 tok/s`).
 
 Both recipes serve the official **[`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8)** by default, with a one-flag `--abliterated` option for [`slugger2333/Qwen4-35B-A3B-FP8-Abliterated`](https://huggingface.co/slugger2333/Qwen4-35B-A3B-FP8-Abliterated).
@@ -13,19 +13,21 @@ Both recipes serve the official **[`Qwen/Qwen4-35B-A3B-FP8`](https://huggingface
 
 Measured back-to-back on the same 2× DGX Spark cluster (`salt=sglang-ab-v1`, raw JSONs in [`benchmarks/sglang-ab/results/`](benchmarks/sglang-ab/results/)). Quality gauntlet `eval_quality.py` passes 100% on both engines (Math 6/6, MMLU 4/4, coding PASS, tool-calling PASS, 0/16 refusals/loops).
 
-| Metric | **SGLang (`sglang/`, recommended)** | vLLM (`./start.sh`) | Notes |
+| Metric | **SGLang (`sglang/`, B15 default)** | vLLM (`./start.sh`) | Notes |
 |---|---:|---:|---|
-| **`c=1` thinking (`bench_qwen4`)** | **200.4 tok/s** (pk **206.4**) | 163.7 tok/s | **SGLang +22.4%** |
-| **`c=1` coding (`ab_spec_bench`)** | **198.9 tok/s** (pk **205.4**) | **203.3 tok/s** | Effectively tied |
-| **`c=1` prose (`ab_spec_bench`)** | **134.9–145.7 tok/s** | 144.5 tok/s | Effectively tied |
-| **`c=1` no-think (`bench_qwen4`)** | 189.8–205.4 tok/s | **226.6 tok/s** | vLLM +10% |
-| **`c=4` realistic (`T=0.7`, warm)** | **298.5 tok/s** (`p95 0.16s`) | 276.0 tok/s (`p95 0.54s`) | **SGLang +8.2%, 3.4× lower TTFT** |
-| **`c=8` realistic (`T=0.7`, warm)** | 447.4–460.5 tok/s (`p95 0.21s`) | **470.5 tok/s** (`p95 0.26s`) | Near-tie tok/s, **SGLang lower TTFT** |
-| **`c=16` realistic (`T=0.7`, warm)** | 610.9–658.9 tok/s (`p95 0.30–0.35s`) | **679.3 tok/s** (`p95 0.33s`) | vLLM +3–10% |
-| **`c=22` realistic (`T=0.7`, warm)** | 735.3 tok/s (`p95 0.43s`) | **836.6 tok/s** (`p95 0.44s`) | vLLM +12%, tied TTFT |
-| **42K `long-warm` t2 / t3 TTFT** | **0.113s / 0.132s** | 0.119s / 0.142s | **SGLang faster warm hits** |
-| **42K `long-cold` prefill** | 5,245 p/s (`8.04s`) | **7,517 p/s** (`5.61s`) | vLLM +43% cold prefill |
-| **KV cache pool (NVFP4 + FP8 indexer)** | **5.78M tokens** | ~1.3M tokens *(controlled A/B)* | **SGLang 4.4× KV capacity** |
+| **`c=1` thinking (`bench_qwen4`)** | **217.2 tok/s** (pk **219.8**) | 163.7 tok/s | **SGLang +32.7%** |
+| **`c=1` prose (`ab_spec_bench`)** | **152.9 tok/s** (pk **155.9**) | 144.5 tok/s | **SGLang +5.8%** |
+| **`c=1` coding (`ab_spec_bench`)** | **194.6 tok/s** (pk **201.1**) | **203.3 tok/s** | Effectively tied |
+| **`c=1` no-think (`bench_qwen4`)** | 199.2 tok/s (pk 203.2) | **226.6 tok/s** | vLLM +13% |
+| **`c=4` realistic (`T=0.7`, warm)** | **318.6 tok/s** (`p95 0.16s`) | 276.0 tok/s (`p95 0.54s`) | **SGLang +15.4%, 3.4× lower TTFT** |
+| **`c=8` realistic (`T=0.7`, warm)** | 450.9 tok/s *(B14 MXFP4: **472.4**, `p95 0.21s`)* | **470.5 tok/s** (`p95 0.26s`) | Tied tok/s, **SGLang lower TTFT** |
+| **`c=16` realistic (`T=0.7`, warm)** | 651.4 tok/s *(B14 MXFP4: **665.2**, `p95 0.34s`)* | **679.3 tok/s** (`p95 0.33s`) | Within 2–4% |
+| **`c=22` realistic (`T=0.7`, warm)** | **747.1 tok/s** (pk **913.5**, `p95 0.42s`) | **836.6 tok/s** (`p95 0.44s`) | vLLM +10.7%, **SGLang lower TTFT** |
+| **42K `long-cold` decode** | **215.9 tok/s** *(B14: **237.7**)* | **216.9 tok/s** | Tied (B14 +9.6%) |
+| **42K `long-warm` t2 TTFT / decode** | **0.115s / 192.8 tok/s** | 0.119s / 186.9 tok/s | **SGLang wins both** |
+| **42K `long-warm` t3 TTFT / decode** | **0.134s** / 240.0 tok/s | 0.142s / **258.6 tok/s** | **SGLang lower TTFT** |
+| **42K `long-cold` prefill** | 5,229 p/s (`8.07s`) | **7,517 p/s** (`5.61s`) | vLLM +44% cold prefill |
+| **KV cache pool (NVFP4 + FP8 indexer)** | **5.76M tokens** | ~1.3M tokens *(controlled A/B)* | **SGLang 4.4× KV capacity** |
 | **UMA headroom** | **21–24 GiB** head / **19–21 GiB** worker | ~22–30 GiB | Safe on both |
 
 *(Historical vLLM-only A/B sweeps also remain in [`benchmarks/spec-decode-ab/`](benchmarks/spec-decode-ab/) and [`benchmarks/hc-skinny-ab/`](benchmarks/hc-skinny-ab/).)*
@@ -111,8 +113,8 @@ python3 benchmarks/sglang-ab/ab_spec_bench.py --url http://127.0.0.1:8000 --mode
 | Flag / Env Var | Default | Description |
 |---|---|---|
 | `--official` / `--abliterated` | `--official` | Select `Qwen/Qwen4-35B-A3B-FP8` or `slugger2333/Qwen4-35B-A3B-FP8-Abliterated` |
-| `--4bit` / `--fp8exp` / `--lossless` | `--4bit` | Online W4A16 NVFP4 Marlin quantization mode (`ONLINE_QUANT=...`) |
-| `SM121_STACK` | `1` | Mount the 12-PR SM121-unlocked SGLang kernel & runtime stack |
+| `--4bit` / `--fp8exp` / `--lossless` | `--4bit` | Online W4A16 NVFP4 Marlin quantization mode (`ONLINE_QUANT=...`, `MOE_QUANT=nvfp4\|mxfp4`) |
+| `SM121_STACK` | `1` | Mount the 12-PR SM121-unlocked SGLang kernel & runtime stack + grouped-head split-KV draft attention |
 | `LM_HEAD_QUANT` / `DRAFT_QUANT` | `nvfp4` / `nvfp4` | Load-time W4A16 NVFP4 Marlin `ParallelLMHead` and `DFlash2DraftModel` |
 | `DRAFT_ATTN_BACKEND` | `triton` | Zero-sync draft attention (`needs_cpu_seq_lens=False`, hides Python overhead) |
 | `DFLASH_DYNAMIC_VERIFY` | `1-2:6,3-10:4,11-32:3` | Batch-size-adaptive draft+target verify width (`k=5→3→2`; empty = fixed `DFLASH_BLOCK_SIZE`) |
