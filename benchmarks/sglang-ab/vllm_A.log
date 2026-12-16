@@ -1,0 +1,19 @@
+================ vllm_A (http://127.0.0.1:8000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=226.57 tok/s ([211.56, 241.58]) ttft=0.053s | accept=3.92 step=17.3ms
+  c=1 think(T=0):     decode=163.67 tok/s ([162.12, 165.22]) ttft=0.049s | accept=2.83 step=17.2ms | rlen=2003
+  c=2 no-think:       agg=324.48 tok/s (per-stream=[164.75, 171.26])
+  c=4 no-think:       agg=489.29 tok/s (per-stream=[128.39, 130.49, 131.31, 124.43])
+  long-cold(47.5k):   prompt=42180 ttft=5.611s (7517.4 p/s) decode=216.9 tok/s | accept=3.99 step=18.4ms | needle=True
+  long-warm t2:      ttft=0.119s decode=186.95 tok/s | needle77=True
+  long-warm t3:      ttft=0.142s decode=258.63 tok/s
+  tool-call:          ok=True ttft=0.233s
+  SUMMARY [vllm_A]: c1_nt=226.57 c1_th=163.67 c2_agg=324.48 c4_agg=489.29 | tool=True
+=== Benchmark [vllm_A] url=http://127.0.0.1:8000 salt=sglang-ab-v1 ===
+  c=1 code     (T=0): decode=203.28 tok/s (runs=[216.43, 190.13]) ttft=0.047s | eff_k=5.0 acc_len=3.52 acc_rate=50.4%
+  c=1 prose    (T=0): decode=144.47 tok/s (runs=[152.43, 136.51]) ttft=0.055s | eff_k=5.0 acc_len=2.50 acc_rate=30.1%
+  c=1 think    (T=0): decode=130.92 tok/s (runs=[119.99, 141.85]) ttft=0.045s | eff_k=5.0 acc_len=2.24 acc_rate=24.7%
+  c=4  realistic(T=0.7): agg= 275.98 tok/s (srv= 275.98) med_stream=90.69 ttft_med=0.54s p95=0.54s | eff_k=3.32 acc_len=2.28 acc_rate=38.5% pfx=72% wall=5.6s
+  c=8  realistic(T=0.7): agg= 470.54 tok/s (srv= 470.54) med_stream=64.05 ttft_med=0.26s p95=0.26s | eff_k=2.08 acc_len=2.06 acc_rate=50.8% pfx=95% wall=6.5s
+  c=16 realistic(T=0.7): agg= 679.28 tok/s (srv= 679.28) med_stream=47.81 ttft_med=0.33s p95=0.33s | eff_k=2.03 acc_len=2.12 acc_rate=55.1% pfx=95% wall=9.0s
+  c=22 realistic(T=0.7): agg= 836.65 tok/s (srv= 836.65) med_stream=41.78 ttft_med=0.43s p95=0.44s | eff_k=2.01 acc_len=2.14 acc_rate=56.6% pfx=95% wall=10.1s
+Saved -> results/vllm_A_spec.json

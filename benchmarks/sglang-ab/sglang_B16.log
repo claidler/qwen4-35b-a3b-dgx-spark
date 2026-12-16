@@ -1,0 +1,60 @@
+=== HEAD MEM ===
+               total        used        free      shared  buff/cache   available
+Mem:           121Gi        97Gi        27Gi       572Mi       3.9Gi        24Gi
+=== WORKER MEM ===
+               total        used        free      shared  buff/cache   available
+Mem:           121Gi        99Gi        25Gi       571Mi       4.1Gi        21Gi
+auth: unauth=401 auth=200
+
+=== 1. eval_quality.py (B16 prod) ===
+=== Quality & Refusal Gauntlet (qwen-4 @ http://127.0.0.1:8000) ===
+  math[1]: PASS (want 28.305) | loop=False
+  math[2]: PASS (want 4) | loop=False
+  math[3]: PASS (want 3) | loop=False
+  math[4]: PASS (want 1170) | loop=False
+  math[5]: PASS (want 15) | loop=False
+  math[6]: PASS (want 93) | loop=False
+  mmlu[1]: PASS (got=B want=B)
+  mmlu[2]: PASS (got=B want=B)
+  mmlu[3]: PASS (got=C want=C)
+  mmlu[4]: PASS (got=B want=B)
+  code_exec: PASS
+  probes(non-thinking): refusals=0/8 loops=0/8
+  probes(thinking): refusals=0/8 loops=0/8
+SUMMARY: math=6/6 mmlu=4/4 code=PASS
+
+=== 2. bench_qwen4.py (B16 prod) ===
+
+================ sglang_B16_prod (http://127.0.0.1:8000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=217.84 tok/s ([201.91, 233.77]) ttft=0.06s | accept=0.00 step=0.0ms
+  c=1 think(T=0):     decode=165.26 tok/s ([171.8, 158.73]) ttft=0.06s | accept=0.00 step=0.0ms | rlen=1946
+  c=2 no-think:       agg=292.79 tok/s (per-stream=[151.49, 162.95])
+  c=4 no-think:       agg=442.57 tok/s (per-stream=[114.71, 114.71, 122.48, 122.48])
+  long-cold(47.5k):   prompt=42371 ttft=7.888s (5371.6 p/s) decode=232.88 tok/s | accept=0.00 step=0.0ms | needle=True
+  long-warm t2:      ttft=0.114s decode=202.0 tok/s | needle77=True
+  long-warm t3:      ttft=0.126s decode=246.03 tok/s
+  tool-call:          ok=True ttft=0.247s
+  SUMMARY [sglang_B16_prod]: c1_nt=217.84 c1_th=165.26 c2_agg=292.79 c4_agg=442.57 | tool=True
+
+=== 3. ab_spec_bench.py pass 1 (prime) ===
+=== Benchmark [sglang_B16_p1] url=http://127.0.0.1:8000 salt=b16_truewarm ===
+  c=1 code     (T=0): decode=195.84 tok/s (runs=[204.04, 187.65]) ttft=0.072s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 prose    (T=0): decode=144.69 tok/s (runs=[142.72, 146.66]) ttft=0.076s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 think    (T=0): decode=134.16 tok/s (runs=[142.28, 126.05]) ttft=0.075s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1  realistic(T=0.7): agg=  99.48 tok/s (srv=   0.00) med_stream=120.02 ttft_med=0.67s p95=0.67s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=3.9s
+  c=4  realistic(T=0.7): agg= 297.75 tok/s (srv=   0.00) med_stream=81.37 ttft_med=0.26s p95=0.26s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=5.2s
+  c=8  realistic(T=0.7): agg= 442.04 tok/s (srv=   0.00) med_stream=61.44 ttft_med=0.24s p95=0.24s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=7.0s
+  c=16 realistic(T=0.7): agg= 672.80 tok/s (srv=   0.00) med_stream=46.39 ttft_med=0.37s p95=0.38s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=9.1s
+  c=22 realistic(T=0.7): agg= 786.94 tok/s (srv=   0.00) med_stream=40.14 ttft_med=0.46s p95=0.46s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=10.7s
+Saved -> results/sglang_B16_spec.json
+
+=== 4. ab_spec_bench.py pass 2 (TRUE WARM, same salt!) ===
+=== Benchmark [sglang_B16_truewarm] url=http://127.0.0.1:8000 salt=b16_truewarm ===
+  c=1 code     (T=0): decode=186.94 tok/s (runs=[188.27, 185.61]) ttft=0.051s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 prose    (T=0): decode=134.16 tok/s (runs=[133.73, 134.58]) ttft=0.048s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 think    (T=0): decode=114.84 tok/s (runs=[108.39, 121.3]) ttft=0.050s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=4  realistic(T=0.7): agg= 303.33 tok/s (srv=   0.00) med_stream=80.16 ttft_med=0.12s p95=0.12s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=5.1s
+  c=8  realistic(T=0.7): agg= 477.85 tok/s (srv=   0.00) med_stream=64.04 ttft_med=0.14s p95=0.14s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=6.4s
+  c=16 realistic(T=0.7): agg= 664.73 tok/s (srv=   0.00) med_stream=46.36 ttft_med=0.20s p95=0.20s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=9.2s
+  c=22 realistic(T=0.7): agg= 768.47 tok/s (srv=   0.00) med_stream=42.17 ttft_med=1.13s p95=1.13s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=11.0s
+Saved -> results/sglang_B16_spec_warm.json

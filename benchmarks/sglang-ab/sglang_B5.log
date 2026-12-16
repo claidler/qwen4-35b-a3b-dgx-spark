@@ -1,0 +1,22 @@
+=== BENCH B5 ===
+
+================ run (http://127.0.0.1:30000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=200.83 tok/s ([206.73, 194.93]) ttft=0.071s | accept=0.00 step=0.0ms
+  c=1 think(T=0):     decode=183.0 tok/s ([201.5, 164.5]) ttft=0.073s | accept=0.00 step=0.0ms | rlen=1992
+  c=2 no-think:       agg=275.47 tok/s (per-stream=[148.23, 142.26])
+  c=4 no-think:       agg=394.0 tok/s (per-stream=[100.76, 103.85, 109.34, 106.94])
+  long-cold(47.5k):   prompt=42180 ttft=8.363s (5043.6 p/s) decode=217.81 tok/s | accept=0.00 step=0.0ms | needle=True
+  long-warm t2:      ttft=0.11s decode=191.38 tok/s | needle77=True
+  long-warm t3:      ttft=0.131s decode=264.15 tok/s
+  tool-call:          ok=True ttft=0.242s
+  SUMMARY [run]: c1_nt=200.83 c1_th=183.0 c2_agg=275.47 c4_agg=394.0 | tool=True
+=== SPEC B5 ===
+=== Benchmark [sglang_B5] url=http://127.0.0.1:30000 salt=sglang-ab-v1 ===
+  c=1 code     (T=0): decode=182.32 tok/s (runs=[179.84, 184.81]) ttft=0.068s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 prose    (T=0): decode=129.75 tok/s (runs=[119.5, 140.0]) ttft=0.075s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 think    (T=0): decode=105.13 tok/s (runs=[110.27, 100.0]) ttft=0.073s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=4  realistic(T=0.7): agg= 165.03 tok/s (srv=   0.00) med_stream=69.16 ttft_med=3.31s p95=3.31s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=9.3s
+  c=8  realistic(T=0.7): agg= 253.24 tok/s (srv=   0.00) med_stream=50.61 ttft_med=3.76s p95=3.76s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=12.1s
+  c=16 realistic(T=0.7): agg= 455.29 tok/s (srv=   0.00) med_stream=31.97 ttft_med=0.32s p95=0.32s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=13.5s
+  c=22 realistic(T=0.7): agg= 492.04 tok/s (srv=   0.00) med_stream=24.34 ttft_med=0.40s p95=0.40s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=17.2s
+Saved -> results/sglang_B5_spec.json

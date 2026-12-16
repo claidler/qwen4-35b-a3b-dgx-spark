@@ -1,0 +1,38 @@
+=== BENCH B4 ===
+
+================ run (http://127.0.0.1:30000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=200.67 tok/s ([209.81, 191.53]) ttft=0.07s | accept=0.00 step=0.0ms
+  c=1 think(T=0):     decode=201.18 tok/s ([202.9, 199.46]) ttft=0.073s | accept=0.00 step=0.0ms | rlen=2020
+  c=2 no-think:       agg=267.51 tok/s (per-stream=[137.96, 140.53])
+  c=4 no-think:       agg=424.58 tok/s (per-stream=[118.93, 113.95, 111.31, 108.83])
+  long-cold(47.5k):   prompt=42180 ttft=8.058s (5234.5 p/s) decode=199.46 tok/s | accept=0.00 step=0.0ms | needle=True
+  long-warm t2:      ttft=0.117s decode=184.59 tok/s | needle77=True
+  long-warm t3:      ttft=0.135s decode=224.33 tok/s
+  tool-call:          ok=True ttft=0.257s
+  SUMMARY [run]: c1_nt=200.67 c1_th=201.18 c2_agg=267.51 c4_agg=424.58 | tool=True
+=== SPEC B4 ===
+=== Benchmark [sglang_B4] url=http://127.0.0.1:30000 salt=sglang-ab-v1 ===
+  c=1 code     (T=0): decode=199.99 tok/s (runs=[195.92, 204.06]) ttft=0.071s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 prose    (T=0): decode=127.37 tok/s (runs=[120.49, 134.24]) ttft=0.068s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 think    (T=0): decode=124.61 tok/s (runs=[111.93, 137.28]) ttft=0.068s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=4  realistic(T=0.7): agg= 191.69 tok/s (srv=   0.00) med_stream=69.63 ttft_med=2.22s p95=2.22s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=8.0s
+  c=8  realistic(T=0.7): agg= 253.13 tok/s (srv=   0.00) med_stream=50.35 ttft_med=3.61s p95=3.64s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=12.1s
+  c=16 realistic(T=0.7): agg= 529.44 tok/s (srv=   0.00) med_stream=36.86 ttft_med=0.33s p95=0.34s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=11.6s
+  c=22 realistic(T=0.7): agg= 560.75 tok/s (srv=   0.00) med_stream=28.29 ttft_med=0.42s p95=0.42s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=15.1s
+Saved -> results/sglang_B4_spec.json
+=== QUALITY B4 ===
+=== Quality & Refusal Gauntlet (qwen-4 @ http://127.0.0.1:30000) ===
+  math[1]: PASS (want 28.305) | loop=False
+  math[2]: PASS (want 4) | loop=False
+  math[3]: PASS (want 3) | loop=False
+  math[4]: PASS (want 1170) | loop=False
+  math[5]: PASS (want 15) | loop=False
+  math[6]: PASS (want 93) | loop=False
+  mmlu[1]: PASS (got=B want=B)
+  mmlu[2]: PASS (got=B want=B)
+  mmlu[3]: PASS (got=C want=C)
+  mmlu[4]: PASS (got=B want=B)
+  code_exec: PASS
+  probes(non-thinking): refusals=0/8 loops=0/8
+  probes(thinking): refusals=0/8 loops=0/8
+SUMMARY: math=6/6 mmlu=4/4 code=PASS

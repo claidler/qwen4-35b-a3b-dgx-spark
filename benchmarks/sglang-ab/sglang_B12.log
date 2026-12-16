@@ -1,0 +1,45 @@
+=== BENCH B12 ===
+
+================ run (http://127.0.0.1:30000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=189.77 tok/s ([194.88, 184.67]) ttft=0.072s | accept=0.00 step=0.0ms
+  c=1 think(T=0):     decode=200.43 tok/s ([206.4, 194.45]) ttft=0.072s | accept=0.00 step=0.0ms | rlen=2081
+  c=2 no-think:       agg=260.75 tok/s (per-stream=[136.71, 136.04])
+  c=4 no-think:       agg=410.71 tok/s (per-stream=[110.09, 105.94, 110.09, 107.8])
+  long-cold(47.5k):   prompt=42180 ttft=8.042s (5245.0 p/s) decode=191.67 tok/s | accept=0.00 step=0.0ms | needle=True
+  long-warm t2:      ttft=0.113s decode=183.3 tok/s | needle77=True
+  long-warm t3:      ttft=0.132s decode=215.71 tok/s
+  tool-call:          ok=True ttft=0.272s
+  SUMMARY [run]: c1_nt=189.77 c1_th=200.43 c2_agg=260.75 c4_agg=410.71 | tool=True
+=== SPEC B12 ===
+=== Benchmark [sglang_B12] url=http://127.0.0.1:30000 salt=sglang-ab-v1 ===
+  c=1 code     (T=0): decode=198.90 tok/s (runs=[192.42, 205.38]) ttft=0.073s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 prose    (T=0): decode=134.94 tok/s (runs=[131.15, 138.72]) ttft=0.069s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 think    (T=0): decode=115.24 tok/s (runs=[105.25, 125.23]) ttft=0.077s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=4  realistic(T=0.7): agg= 188.46 tok/s (srv=   0.00) med_stream=71.70 ttft_med=2.23s p95=2.23s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=8.2s
+  c=8  realistic(T=0.7): agg= 278.15 tok/s (srv=   0.00) med_stream=53.64 ttft_med=3.62s p95=3.67s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=11.0s
+  c=16 realistic(T=0.7): agg= 584.83 tok/s (srv=   0.00) med_stream=41.09 ttft_med=0.38s p95=0.38s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=10.5s
+  c=22 realistic(T=0.7): agg= 666.73 tok/s (srv=   0.00) med_stream=33.75 ttft_med=0.48s p95=0.48s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=12.7s
+Saved -> results/sglang_B12_spec.json
+=== TRUE WARM B12 ===
+WARM c= 4: agg= 298.5 tok/s  med_stream= 84.8  ttft_med=0.16s  p95=0.16s  wall=5.1s
+WARM c= 8: agg= 447.4 tok/s  med_stream= 62.5  ttft_med=0.21s  p95=0.21s  wall=6.9s
+WARM c=16: agg= 610.9 tok/s  med_stream= 43.1  ttft_med=0.35s  p95=0.35s  wall=10.1s
+WARM c=22: agg= 735.3 tok/s  med_stream= 36.5  ttft_med=0.43s  p95=0.43s  wall=11.5s
+=== QUALITY B12 ===
+=== Quality & Refusal Gauntlet (qwen-4 @ http://127.0.0.1:30000) ===
+  math[1]: PASS (want 28.305) | loop=False
+  math[2]: PASS (want 4) | loop=False
+  math[3]: PASS (want 3) | loop=False
+  math[4]: PASS (want 1170) | loop=False
+  math[5]: PASS (want 15) | loop=False
+  math[6]: PASS (want 93) | loop=False
+  mmlu[1]: PASS (got=B want=B)
+  mmlu[2]: PASS (got=B want=B)
+  mmlu[3]: PASS (got=C want=C)
+  mmlu[4]: PASS (got=B want=B)
+  code_exec: PASS
+  probes(non-thinking): refusals=0/8 loops=0/8
+  probes(thinking): refusals=0/8 loops=0/8
+SUMMARY: math=6/6 mmlu=4/4 code=PASS
+=== UMA HEADROOM ===
+head: used=100Gi avail=21Gi

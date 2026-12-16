@@ -1,0 +1,51 @@
+[2026-12-15 09:11:44 TP0 PID108] Online NVFP4 Marlin linear count=1 (latest: model.language_model.layers.0.linear_attn.in_proj_qkvz)
+[2026-12-15 09:11:44 TP0 PID108] Online NVFP4 Marlin linear count=10 (latest: model.language_model.layers.2.linear_attn.out_proj)
+[2026-12-15 09:11:45 TP0 PID108] Online NVFP4 Marlin linear count=50 (latest: model.language_model.layers.11.mlp.shared_expert.down_proj)
+[2026-12-15 09:11:47 TP0 PID108] Online NVFP4 Marlin linear count=100 (latest: model.language_model.layers.23.mlp.shared_expert.gate_up_proj)
+[2026-12-15 09:11:48 TP0 PID108] Online NVFP4 Marlin linear count=150 (latest: model.language_model.layers.35.self_attn.o_proj)
+[2026-12-15 09:11:48 TP0 PID108] Online NVFP4 Marlin lm_head quantized at load: (124160, 2048)
+[2026-12-15 09:11:52 TP0 PID108] Online NVFP4 Marlin linear count=171 (latest: draft.layers.0.self_attn.o_proj)
+[2026-12-15 09:11:53 TP0 PID108] Online NVFP4 Marlin linear count=186 (latest: draft.fc)
+=== BENCH B3 ===
+
+================ run (http://127.0.0.1:30000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=191.45 tok/s ([195.3, 187.6]) ttft=0.069s | accept=0.00 step=0.0ms
+  c=1 think(T=0):     decode=187.43 tok/s ([196.85, 178.0]) ttft=0.076s | accept=0.00 step=0.0ms | rlen=2045
+  c=2 no-think:       agg=256.26 tok/s (per-stream=[143.7, 132.32])
+  c=4 no-think:       agg=419.6 tok/s (per-stream=[107.52, 114.92, 112.31, 115.84])
+  long-cold(47.5k):   prompt=42180 ttft=8.048s (5241.1 p/s) decode=203.83 tok/s | accept=0.00 step=0.0ms | needle=True
+  long-warm t2:      ttft=3.336s decode=167.98 tok/s | needle77=True
+  long-warm t3:      ttft=0.126s decode=240.54 tok/s
+  tool-call:          ok=True ttft=0.272s
+  SUMMARY [run]: c1_nt=191.45 c1_th=187.43 c2_agg=256.26 c4_agg=419.6 | tool=True
+=== SPEC B3 ===
+=== Benchmark [sglang_B3] url=http://127.0.0.1:30000 salt=sglang-ab-v1 ===
+  c=1 code     (T=0): decode=164.85 tok/s (runs=[174.42, 155.28]) ttft=0.062s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 prose    (T=0): decode=136.09 tok/s (runs=[147.42, 124.76]) ttft=0.075s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 think    (T=0): decode=125.36 tok/s (runs=[117.35, 133.37]) ttft=0.074s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=4  realistic(T=0.7): agg= 198.65 tok/s (srv=   0.00) med_stream=73.16 ttft_med=2.25s p95=2.25s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=7.7s
+  c=8  realistic(T=0.7): agg= 267.11 tok/s (srv=   0.00) med_stream=54.66 ttft_med=3.61s p95=3.64s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=11.5s
+  c=16 realistic(T=0.7): agg= 534.51 tok/s (srv=   0.00) med_stream=38.48 ttft_med=0.34s p95=0.34s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=11.5s
+  c=22 realistic(T=0.7): agg= 578.51 tok/s (srv=   0.00) med_stream=29.16 ttft_med=0.42s p95=0.42s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=14.6s
+Saved -> results/sglang_B3_spec.json
+=== LONG PREFILL LOGS ===
+[2026-12-15 09:14:31 TP0 PID108] Prefill batch, #new-seq: 4, #new-token: 264, #cached-token: 0, full token usage: 0.00, mamba usage: 0.03, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 66.18
+[2026-12-15 09:14:42 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 16384, #cached-token: 0, full token usage: 0.01, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 25796, cuda graph: True, input throughput (token/s): 1514.27
+[2026-12-15 09:14:44 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 16384, #cached-token: 0, full token usage: 0.01, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 9412, cuda graph: True, input throughput (token/s): 8517.83
+[2026-12-15 09:14:44 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 9412, #cached-token: 0, full token usage: 0.01, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 135736.26
+[2026-12-15 09:14:49 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 43, #cached-token: 42176, full token usage: 0.01, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 8.22
+[2026-12-15 09:14:50 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 91, #cached-token: 42176, full token usage: 0.01, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 275.28
+[2026-12-15 09:14:51 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 172, #cached-token: 0, full token usage: 0.00, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 148.61
+[2026-12-15 09:15:30 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 2769, #cached-token: 0, full token usage: 0.00, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 631.99
+[2026-12-15 09:15:32 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 2817, #cached-token: 0, full token usage: 0.00, mamba usage: 0.02, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 1290.00
+[2026-12-15 09:15:32 TP0 PID108] Prefill batch, #new-seq: 3, #new-token: 8459, #cached-token: 0, full token usage: 0.00, mamba usage: 0.03, #running-req: 1, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 45765.16
+[2026-12-15 09:15:38 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 17, #cached-token: 2752, full token usage: 0.00, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 3.04
+[2026-12-15 09:15:41 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 2817, #cached-token: 0, full token usage: 0.00, mamba usage: 0.04, #running-req: 0, #queue-req: 1, #pending-token: 0, cuda graph: True, input throughput (token/s): 820.70
+[2026-12-15 09:15:42 TP0 PID108] Prefill batch, #new-seq: 6, #new-token: 16080, #cached-token: 0, full token usage: 0.00, mamba usage: 0.04, #running-req: 1, #queue-req: 0, #pending-token: 3658, cuda graph: True, input throughput (token/s): 55893.07
+[2026-12-15 09:15:42 TP0 PID108] Prefill batch, #new-seq: 2, #new-token: 906, #cached-token: 2752, full token usage: 0.00, mamba usage: 0.04, #running-req: 6, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 35153.65
+[2026-12-15 09:15:50 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 17, #cached-token: 2752, full token usage: 0.00, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 2.14
+[2026-12-15 09:15:50 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 66, #cached-token: 2752, full token usage: 0.00, mamba usage: 0.08, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 163.21
+[2026-12-15 09:15:50 TP0 PID108] Prefill batch, #new-seq: 15, #new-token: 1013, #cached-token: 41280, full token usage: 0.00, mamba usage: 0.11, #running-req: 1, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 32433.25
+[2026-12-15 09:16:01 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 17, #cached-token: 2752, full token usage: 0.00, mamba usage: 0.01, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 1.51
+[2026-12-15 09:16:02 TP0 PID108] Prefill batch, #new-seq: 1, #new-token: 66, #cached-token: 2752, full token usage: 0.00, mamba usage: 0.11, #running-req: 0, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 140.17
+[2026-12-15 09:16:02 TP0 PID108] Prefill batch, #new-seq: 21, #new-token: 1403, #cached-token: 57792, full token usage: 0.00, mamba usage: 0.14, #running-req: 1, #queue-req: 0, #pending-token: 0, cuda graph: True, input throughput (token/s): 166829.52

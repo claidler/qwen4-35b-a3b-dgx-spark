@@ -1,0 +1,40 @@
+=== BENCH B11 ===
+
+================ run (http://127.0.0.1:30000, model=qwen-4) ================
+  c=1 no-think(T=0):  decode=200.15 tok/s ([207.92, 192.38]) ttft=0.07s | accept=0.00 step=0.0ms
+  c=1 think(T=0):     decode=161.09 tok/s ([175.08, 147.1]) ttft=0.077s | accept=0.00 step=0.0ms | rlen=2040
+  c=2 no-think:       agg=277.76 tok/s (per-stream=[143.56, 145.36])
+  c=4 no-think:       agg=421.62 tok/s (per-stream=[112.48, 111.23, 108.94, 114.57])
+  long-cold(47.5k):   prompt=42180 ttft=8.038s (5247.6 p/s) decode=203.13 tok/s | accept=0.00 step=0.0ms | needle=True
+  long-warm t2:      ttft=0.115s decode=165.67 tok/s | needle77=True
+  long-warm t3:      ttft=0.134s decode=231.9 tok/s
+  tool-call:          ok=True ttft=0.255s
+  SUMMARY [run]: c1_nt=200.15 c1_th=161.09 c2_agg=277.76 c4_agg=421.62 | tool=True
+=== SPEC B11 ===
+=== Benchmark [sglang_B11] url=http://127.0.0.1:30000 salt=sglang-ab-v1 ===
+  c=1 code     (T=0): decode=190.59 tok/s (runs=[193.84, 187.35]) ttft=0.073s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 prose    (T=0): decode=134.42 tok/s (runs=[143.07, 125.77]) ttft=0.070s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=1 think    (T=0): decode=120.48 tok/s (runs=[109.21, 131.75]) ttft=0.071s | eff_k=0.0 acc_len=1.00 acc_rate=0.0%
+  c=4  realistic(T=0.7): agg= 195.58 tok/s (srv=   0.00) med_stream=71.41 ttft_med=2.21s p95=2.21s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=7.8s
+  c=8  realistic(T=0.7): agg= 272.31 tok/s (srv=   0.00) med_stream=55.30 ttft_med=3.62s p95=3.67s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=11.3s
+  c=16 realistic(T=0.7): agg= 596.49 tok/s (srv=   0.00) med_stream=41.33 ttft_med=0.38s p95=0.38s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=10.3s
+  c=22 realistic(T=0.7): agg= 648.14 tok/s (srv=   0.00) med_stream=32.87 ttft_med=0.49s p95=0.49s | eff_k=0.0 acc_len=1.00 acc_rate=0.0% pfx=0% wall=13.0s
+Saved -> results/sglang_B11_spec.json
+=== TRUE WARM B11 ===
+WARM c= 4: agg= 316.7 tok/s  med_stream= 84.7  ttft_med=0.15s  p95=0.15s  wall=4.9s
+WARM c= 8: agg= 460.5 tok/s  med_stream= 62.7  ttft_med=0.21s  p95=0.21s  wall=6.7s
+WARM c=16: agg= 634.0 tok/s  med_stream= 44.9  ttft_med=0.35s  p95=0.35s  wall=9.7s
+WARM c=22: agg= 704.7 tok/s  med_stream= 36.4  ttft_med=0.42s  p95=0.42s  wall=12.0s
+=== B11 DECODE LOGS (c=16, c=22) ===
+[2026-12-15 12:27:06 TP0 PID108] Decode batch, #running-req: 16, #full token: 8960, full token usage: 0.00, mamba num: 64, mamba usage: 0.11, accept len: 2.46, accept rate: 0.29, cuda graph: True, gen throughput (token/s): 665.13, #queue-req: 0
+[2026-12-15 12:27:08 TP0 PID108] Decode batch, #running-req: 16, #full token: 11008, full token usage: 0.00, mamba num: 64, mamba usage: 0.11, accept len: 2.13, accept rate: 0.23, cuda graph: True, gen throughput (token/s): 579.07, #queue-req: 0
+[2026-12-15 12:27:12 TP0 PID108] Decode batch, #running-req: 22, #full token: 8384, full token usage: 0.00, mamba num: 86, mamba usage: 0.14, accept len: 2.62, accept rate: 0.32, cuda graph: True, gen throughput (token/s): 386.11, #queue-req: 0
+[2026-12-15 12:27:15 TP0 PID108] Decode batch, #running-req: 22, #full token: 8384, full token usage: 0.00, mamba num: 86, mamba usage: 0.14, accept len: 2.81, accept rate: 0.36, cuda graph: True, gen throughput (token/s): 858.04, #queue-req: 0
+[2026-12-15 12:27:18 TP0 PID108] Decode batch, #running-req: 22, #full token: 11264, full token usage: 0.00, mamba num: 86, mamba usage: 0.14, accept len: 2.12, accept rate: 0.22, cuda graph: True, gen throughput (token/s): 631.94, #queue-req: 0
+[2026-12-15 12:27:21 TP0 PID108] Decode batch, #running-req: 22, #full token: 14016, full token usage: 0.00, mamba num: 86, mamba usage: 0.14, accept len: 2.08, accept rate: 0.22, cuda graph: True, gen throughput (token/s): 625.44, #queue-req: 0
+[2026-12-15 12:27:38 TP0 PID108] Decode batch, #running-req: 16, #full token: 6848, full token usage: 0.00, mamba num: 64, mamba usage: 0.11, accept len: 2.86, accept rate: 0.37, cuda graph: True, gen throughput (token/s): 425.80, #queue-req: 0
+[2026-12-15 12:27:40 TP0 PID108] Decode batch, #running-req: 16, #full token: 6848, full token usage: 0.00, mamba num: 64, mamba usage: 0.11, accept len: 3.21, accept rate: 0.44, cuda graph: True, gen throughput (token/s): 870.93, #queue-req: 0
+[2026-12-15 12:27:43 TP0 PID108] Decode batch, #running-req: 16, #full token: 8960, full token usage: 0.00, mamba num: 64, mamba usage: 0.11, accept len: 2.46, accept rate: 0.29, cuda graph: True, gen throughput (token/s): 667.03, #queue-req: 0
+[2026-12-15 12:27:49 TP0 PID108] Decode batch, #running-req: 22, #full token: 8384, full token usage: 0.00, mamba num: 88, mamba usage: 0.15, accept len: 3.24, accept rate: 0.45, cuda graph: True, gen throughput (token/s): 793.70, #queue-req: 0
+[2026-12-15 12:27:52 TP0 PID108] Decode batch, #running-req: 22, #full token: 11264, full token usage: 0.00, mamba num: 88, mamba usage: 0.15, accept len: 2.73, accept rate: 0.35, cuda graph: True, gen throughput (token/s): 806.34, #queue-req: 0
+[2026-12-15 12:27:55 TP0 PID108] Decode batch, #running-req: 22, #full token: 13888, full token usage: 0.00, mamba num: 88, mamba usage: 0.15, accept len: 2.33, accept rate: 0.27, cuda graph: True, gen throughput (token/s): 691.09, #queue-req: 0
